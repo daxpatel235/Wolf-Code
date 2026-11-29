@@ -32,9 +32,14 @@ function Invoke-SelfTest([string]$exe, [string]$label) {
 }
 
 function Get-MsiProperty([string]$path, [string]$name) {
+    return Get-MsiValue $path "SELECT Value FROM Property WHERE Property='$name'"
+}
+
+function Get-MsiValue([string]$path, [string]$query) {
+    # First column of the first row of an SQL query on the MSI's tables, or $null.
     $installer = New-Object -ComObject WindowsInstaller.Installer
     $db = $installer.GetType().InvokeMember("OpenDatabase", "InvokeMethod", $null, $installer, @($path, 0))
-    $view = $db.GetType().InvokeMember("OpenView", "InvokeMethod", $null, $db, @("SELECT Value FROM Property WHERE Property='$name'"))
+    $view = $db.GetType().InvokeMember("OpenView", "InvokeMethod", $null, $db, @($query))
     $view.GetType().InvokeMember("Execute", "InvokeMethod", $null, $view, $null) | Out-Null
     $record = $view.GetType().InvokeMember("Fetch", "InvokeMethod", $null, $view, $null)
     $value = if ($record) { $record.GetType().InvokeMember("StringData", "GetProperty", $null, $record, 1) } else { $null }
@@ -75,11 +80,14 @@ $props = @{
     ProductName    = "Wolf Code"
     ProductVersion = $Version
     Manufacturer   = "Dax Patel"
-    WixUI_Mode     = "InstallDir"  # the wizard with the license page and folder choice
 }
 foreach ($k in $props.Keys) {
     $v = Get-MsiProperty $msi $k
     if ($v -ne $props[$k]) { Fail "MSI $k is '$v', expected '$($props[$k])'" }
+}
+# The wizard: the license page (must be accepted) and the install-folder page are in the MSI.
+foreach ($dlg in "LicenseAgreementDlg", "InstallDirDlg") {
+    if ((Get-MsiValue $msi "SELECT Dialog FROM Dialog WHERE Dialog='$dlg'") -ne $dlg) { Fail "MSI has no $dlg page" }
 }
 $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @("/i", "`"$msi`"", "/qn", "/norestart", "/l*v", "`"$work\msi-install.log`"")
 if ($p.ExitCode -ne 0) { Get-Content "$work\msi-install.log" -Tail 60; Fail "MSI install exited with $($p.ExitCode)" }

@@ -40,6 +40,10 @@ while IFS= read -r -d '' f; do
     [ "$name" = "$lib" ] && remove=1 && break
   done
   case "$name" in libwayland-*.so*|libglapi.so*|libgbm.so*|libdrm.so*|libEGL*.so*|libGL*.so*) remove=1 ;; esac
+  # Kerberos comes as one set: the system's libgssapi_krb5 (a declared dependency) must load the
+  # system's own libkrb5 & co. Bundled copies from the build machine are older and break it
+  # ("undefined symbol: k5_sname_compare" on Ubuntu 24.04). libgssapi-krb5-2 / krb5-libs install them.
+  case "$name" in libkrb5.so*|libkrb5support.so*|libk5crypto.so*|libcom_err.so*|libkeyutils.so*) remove=1 ;; esac
   if [ "$remove" = 1 ]; then
     echo "  using system copy instead of bundled ${f#"$INTERNAL"/}"
     rm -f "$f"
