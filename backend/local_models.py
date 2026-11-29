@@ -620,9 +620,11 @@ def start_runtime(name, wait=20):
 
 def ollama_name_for(path):
     """A valid Ollama model name for a weights file or folder, e.g. qwen2.5-coder-7b-instruct:q4_k_m."""
-    path = path.rstrip("\\/")
-    base = os.path.basename(path)
-    repo = os.path.basename(os.path.dirname(os.path.dirname(path)))  # HF cache: models--org--name/snapshots/<rev>
+    # Split on both separators: os.path only knows "/" on macOS/Linux, and paths can come from
+    # either system (a Windows path pasted on a Mac would otherwise keep "C:\m\" in the name).
+    parts = re.split(r"[\\/]+", path.rstrip("\\/"))
+    base = parts[-1]
+    repo = parts[-3] if len(parts) >= 3 else ""  # HF cache: models--org--name/snapshots/<rev>
     if base.lower().endswith(".gguf"):
         base = SPLIT.sub("", base) if SPLIT.search(base) else base[:-5]
     elif repo.startswith("models--"):
