@@ -1,0 +1,16 @@
+venv/
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+
+# API keys and secrets: never commit them (the app keeps keys in the user profile)
+.env
+*_key.json
+.pytest_cache/
+.ruff_cache/
+
+# UI: dependencies, and the build output (generated from frontend/ by `npm run build`)
+frontend/node_modules/
+Web/

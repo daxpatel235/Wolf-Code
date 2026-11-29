@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Wolf Code
+Comment=Wolf Code
+Exec=wolf-code
+Icon=wolf-code
+Terminal=false
+Categories=Development;Debugger;
+Keywords=code;debug;ai;lint;
+StartupWMClass=WolfCode

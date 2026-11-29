@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wolf Code installer (WiX v5) with a wizard: welcome, MIT license (must be accepted), install folder.
+  Built by scripts\build.ps1:
+    wix extension add -g WixToolset.UI.wixext/5.0.2
+    python scripts\license_rtf.py build\License.rtf
+    wix build packaging\WolfCode.wxs -arch x64 -ext WixToolset.UI.wixext -d Version=0.1.0
+        -d LicenseRtf=build\License.rtf -d ArtDir=packaging\windows
+        -bindpath app=dist\WolfCode -bindpath icons=packaging\icons -o dist\WolfCode-0.1.0-x64.msi
+
+  Keep UpgradeCode the same in every release: it lets a new version replace the old one.
+  Artwork (ArtDir\wix-*.bmp, icons) comes from scripts\make_icons.py.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Wolf Code"
+           Manufacturer="Dax Patel"
+           Version="$(var.Version)"
+           UpgradeCode="63D37085-7DF2-44C9-AA12-8004A641BC10"
+           Scope="perMachine">
+
+    <SummaryInformation Description="Wolf Code $(var.Version) installer" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="WolfCodeIcon" SourceFile="!(bindpath.icons)\wolfcode.ico" />
+    <Property Id="ARPPRODUCTICON" Value="WolfCodeIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/daxpatel235/Wolf-Code" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/daxpatel235/Wolf-Code/issues" />
+
+    <!-- The wizard: welcome, license agreement, install folder, progress, finish. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.ArtDir)\wix-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.ArtDir)\wix-dialog.bmp" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Wolf Code" />
+    </StandardDirectory>
+
+    <!-- Everything in dist\WolfCode, including subfolders, LICENSE.txt and THIRD_PARTY_NOTICES.md. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="!(bindpath.app)\**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="Wolf Code"
+                  Description="Wolf Code"
+                  Target="[INSTALLFOLDER]WolfCode.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="WolfCodeIcon">
+          <!-- Matches backend/window_chrome.py, so the taskbar groups the window with this shortcut. -->
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="DaxPatel.WolfCode" />
+        </Shortcut>
+        <RegistryValue Root="HKCU" Key="Software\Dax Patel\Wolf Code"
+                       Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut">
+        <Shortcut Id="DesktopShortcut"
+                  Name="Wolf Code"
+                  Description="Wolf Code"
+                  Target="[INSTALLFOLDER]WolfCode.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="WolfCodeIcon" />
+        <RegistryValue Root="HKCU" Key="Software\Dax Patel\Wolf Code"
+                       Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Wolf Code" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+  </Package>
+</Wix>

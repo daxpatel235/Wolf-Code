@@ -1,0 +1,160 @@
+name: Build installers
+
+# Reusable: called by ci.yml (every push/PR) and release.yml (tags).
+# Builds every installer, then installs/opens and self-tests each one on the runner.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: App version (defaults to backend/version.py)
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # stops on the first failing command, also on Windows
+
+jobs:
+  windows:
+    name: Windows x64 (setup.exe, msi)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install WiX
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: Build
+        shell: pwsh
+        run: ./scripts/build.ps1 -Version "${{ inputs.version }}"
+
+      - name: Check (self-test, install, uninstall)
+        shell: pwsh
+        run: ./scripts/check_windows.ps1 -Version "${{ inputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-windows-x64
+          path: |
+            dist/*-x64-setup.exe
+            dist/*-x64.msi
+          if-no-files-found: error
+
+  macos:
+    name: macOS ${{ matrix.label }} (dmg)
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15        # Apple silicon
+            label: aarch64
+          - runner: macos-15-intel  # Intel
+            label: x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Build
+        run: bash scripts/build_macos.sh ${{ inputs.version }}
+
+      - name: Check (mount, verify, self-test)
+        run: bash scripts/check_macos.sh ${{ inputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-macos-${{ matrix.label }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64 (AppImage, deb, rpm)
+    # Oldest supported Ubuntu: binaries built here also run on newer distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install system packages (Qt runtime libs, packaging tools)
+        run: |
+          # The app's runtime libraries: the same list the .deb depends on (first alternative = 22.04 name).
+          runtime_libs="$(sed -e 's/#.*//' -e 's/|.*//' packaging/linux/deb-depends.txt | xargs)"
+          # Retries and falls back to Ubuntu's own mirrors if the runner's Azure mirror is unreachable.
+          bash scripts/ci_apt_install.sh $runtime_libs \
+            rpm ruby ruby-dev build-essential file desktop-file-utils
+          sudo gem install --no-document fpm
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-linux.txt -r requirements-dev.txt
+
+      - name: Build
+        run: bash scripts/build_linux.sh ${{ inputs.version }}
+
+      - name: Check (AppImage self-test; deb on 22.04 + clean 24.04; rpm on clean Fedora; ldd)
+        run: bash scripts/check_linux.sh ${{ inputs.version }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-linux-x64
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+          if-no-files-found: error

@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+/* ---------- Design tokens (dark is the default; light overrides) ---------- */
+:root,
+:root[data-theme="dark"] {
+  --bg: #0b0c10;          /* editor */
+  --bg-2: #0f1015;        /* sidebars, panels, bars */
+  --bg-3: #15171d;        /* inputs, hover */
+  --bg-4: #1c1f27;        /* active, pressed */
+  --line: #1e2129;        /* hairlines */
+  --line-2: #2a2e39;      /* control borders */
+  --fg: #e6e7eb;
+  --fg-2: #a3a8b5;
+  --fg-3: #6b7080;
+  --accent: #7a6ff0;
+  --accent-2: #8f86f5;
+  --accent-soft: rgb(122 111 240 / 0.16);
+  --on-accent: #ffffff;
+  --red: #f0525c;
+  --red-soft: rgb(240 82 92 / 0.14);
+  --green: #3ecf8e;
+  --green-soft: rgb(62 207 142 / 0.13);
+  --amber: #e5a50a;
+  --amber-soft: rgb(229 165 10 / 0.14);
+  --blue: #4ea1ff;
+  --blue-soft: rgb(78 161 255 / 0.14);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --glass: rgb(21 23 29 / 0.94);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --bg-2: #f7f7f9;
+  --bg-3: #eff0f3;
+  --bg-4: #e6e7ec;
+  --line: #e6e7eb;
+  --line-2: #d5d7de;
+  --fg: #17181c;
+  --fg-2: #4f5461;
+  --fg-3: #878c99;
+  --accent: #6457e8;
+  --accent-2: #5546e0;
+  --accent-soft: rgb(100 87 232 / 0.1);
+  --on-accent: #ffffff;
+  --red: #d63343;
+  --red-soft: rgb(214 51 67 / 0.1);
+  --green: #158f5a;
+  --green-soft: rgb(21 143 90 / 0.1);
+  --amber: #b26a00;
+  --amber-soft: rgb(178 106 0 / 0.1);
+  --blue: #2563d8;
+  --blue-soft: rgb(37 99 216 / 0.1);
+  --shadow: 0 12px 40px rgb(15 20 40 / 0.16), 0 0 0 1px rgb(15 20 40 / 0.06);
+  --glass: rgb(255 255 255 / 0.94);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-bg-3: var(--bg-3);
+  --color-bg-4: var(--bg-4);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
+  --color-green: var(--green);
+  --color-green-soft: var(--green-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, "Inter", sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "SF Mono", Consolas, ui-monospace, monospace;
+  --shadow-pop: var(--shadow);
+}
+
+/* ---------- Base (in the base layer so Tailwind utilities can override it) ---------- */
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg-2);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+  input, textarea, select, button { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+  /* Thin, quiet scrollbars like an editor */
+  * { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: var(--fg-3); }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+
+.selectable, .selectable * { user-select: text; }
+
+/* Small floating layers (palette, menus, toasts) get a subtle glass. It is nearly opaque so
+   text stays readable even where the blur isn't drawn (GPU acceleration off). */
+.glass {
+  background: var(--glass);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  box-shadow: var(--shadow);
+}
+
+kbd {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-3);
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+
+/* Markdown in the agent panel */
+.md p { margin: 0 0 8px; }
+.md p:last-child { margin-bottom: 0; }
+.md ul, .md ol { margin: 0 0 8px; padding-left: 18px; }
+.md li { margin: 2px 0; }
+.md code { font-family: var(--font-mono); font-size: 12px; background: var(--bg-3); padding: 1px 5px; border-radius: 4px; }
+.md strong { font-weight: 600; }
+.md h1, .md h2, .md h3 { font-size: 13px; font-weight: 600; margin: 10px 0 6px; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes pulse-dot { 50% { opacity: 0.35; } }
+.pulse { animation: pulse-dot 1.4s ease-in-out infinite; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.18s ease-out; }
+@keyframes shimmer { 0% { background-position: -200px 0; } 100% { background-position: 200px 0; } }
+.progress-indeterminate {
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 200px 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+/* Issue "lens" in the editor: tinted line, gutter dot, issue name at the end of the line */
+.monaco-editor .wolf-line-high { background: var(--red-soft); }
+.monaco-editor .wolf-line-medium { background: var(--amber-soft); }
+.monaco-editor .wolf-line-low { background: var(--blue-soft); }
+.monaco-editor .wolf-glyph-high, .monaco-editor .wolf-glyph-medium, .monaco-editor .wolf-glyph-low {
+  display: flex !important; align-items: center; justify-content: center;
+}
+.monaco-editor .wolf-glyph-high::before, .monaco-editor .wolf-glyph-medium::before, .monaco-editor .wolf-glyph-low::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+}
+.monaco-editor .wolf-glyph-high::before { background: var(--red); }
+.monaco-editor .wolf-glyph-medium::before { background: var(--amber); }
+.monaco-editor .wolf-glyph-low::before { background: var(--blue); }
+.wolf-lens-high, .wolf-lens-medium, .wolf-lens-low { font-family: var(--font-sans); font-size: 12px; font-style: italic; opacity: 0.85; }
+.wolf-lens-high { color: var(--red) !important; }
+.wolf-lens-medium { color: var(--amber) !important; }
+.wolf-lens-low { color: var(--blue) !important; }
+
+/* Monaco: blend into our surfaces */
+.monaco-editor .margin, .monaco-editor, .monaco-editor-background { background-color: var(--bg) !important; }
+.monaco-diff-editor .diffOverview { background: var(--bg) !important; }

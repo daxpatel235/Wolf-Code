@@ -1,0 +1,199 @@
+"""
+User settings and app-data storage.
+
+Everything Wolf Code writes for itself (settings, backups, analysis cache) lives in
+a per-user folder, never next to the source code or inside the .exe:
+  Windows: %APPDATA%\\WolfCode
+  macOS/Linux: ~/.config/WolfCode
+
+API keys are stored per provider (bring your own key) and are never sent to the UI.
+"""
+import copy
+import json
+import os
+import threading
+
+from .providers import PROVIDERS, env_key, is_local
+
+DEFAULT_PROVIDER = "ollama"  # local-first: works offline, no API key
+CHECK_CATEGORIES = ("bugs", "security", "performance", "style")
+THEMES = ("system", "dark", "light")
+
+DEFAULTS = {
+    "provider": DEFAULT_PROVIDER,
+    "keys": {},        # provider id -> API key
+    "models": {},      # provider id -> chosen model
+    "base_urls": {},   # provider id -> custom base URL (local servers)
+    "temperature": 0.2,
+    "analyze_only": False,
+    "concurrency": 3,
+    "skip_unchanged": True,
+    "checks": {"bugs": True, "security": True, "performance": True, "style": False},
+    "theme": "system",
+    "model_dirs": [],  # extra folders searched for local models
+    "context_tokens": 0,  # 0 = automatic (from the model and the GPU memory); else a fixed window
+}
+MAX_CONCURRENCY = 16
+
+
+def app_data_dir():
+    base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
+    path = os.path.join(base, "WolfCode")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def atomic_write_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, path)
+
+
+def _hint(key):
+    return f"{key[:4]}…{key[-4:]}" if len(key) > 8 else ""
+
+
+class Settings:
+    def __init__(self, path=None):
+        self.path = path or os.path.join(app_data_dir(), "settings.json")
+        self._lock = threading.Lock()
+        self._data = self._load()
+
+    def _load(self):
+        data = copy.deepcopy(DEFAULTS)
+        try:
+            with open(self.path, "r", encoding="utf-8") as f:
+                stored = json.load(f)
+        except (OSError, ValueError):
+            return data
+        for key, value in stored.items():
+            if key == "checks" and isinstance(value, dict):
+                data["checks"].update({k: bool(v) for k, v in value.items() if k in CHECK_CATEGORIES})
+            elif key in ("keys", "models", "base_urls") and isinstance(value, dict):
+                data[key].update({k: str(v) for k, v in value.items() if k in PROVIDERS and v})
+            elif key == "model_dirs":
+                data[key] = [str(d) for d in value if isinstance(d, str) and d] if isinstance(value, list) else []
+            elif key in DEFAULTS:
+                data[key] = value
+        if data["provider"] not in PROVIDERS:
+            data["provider"] = DEFAULT_PROVIDER
+        return data
+
+    def get(self, key):
+        with self._lock:
+            return copy.deepcopy(self._data[key])
+
+    def snapshot(self):
+        with self._lock:
+            return copy.deepcopy(self._data)
+
+    # ---- per provider ----
+
+    def key_for(self, provider_id):
+        """Returns (key, source). Local providers need no key."""
+        stored = self.get("keys").get(provider_id, "")
+        if stored:
+            return stored, "settings"
+        env = env_key(provider_id)
+        if env:
+            return env, "environment"
+        return "", ""
+
+    def model_for(self, provider_id):
+        return self.get("models").get(provider_id) or (PROVIDERS[provider_id]["models"] or [""])[0]
+
+    def base_url_for(self, provider_id):
+        return self.get("base_urls").get(provider_id) or PROVIDERS[provider_id].get("base_url")
+
+    def is_configured(self, provider_id):
+        return is_local(provider_id) or bool(self.key_for(provider_id)[0])
+
+    # ---- active provider (what analysis and chat use) ----
+
+    def provider(self):
+        return self.get("provider")
+
+    def api_key(self):
+        return self.key_for(self.provider())[0]
+
+    def model(self):
+        return self.model_for(self.provider())
+
+    def providers_public(self):
+        """Provider list for the UI. Keys are masked."""
+        out = []
+        for pid, info in PROVIDERS.items():
+            key, source = self.key_for(pid)
+            out.append({
+                "id": pid, "name": info["name"], "local": bool(info.get("local")),
+                "hasKey": bool(key), "keyHint": _hint(key), "keySource": source,
+                "configured": self.is_configured(pid),
+                "model": self.model_for(pid), "suggestedModels": info["models"],
+                "keyUrl": info.get("key_url", ""), "keyPrefix": info.get("key_prefix", ""),
+                "baseUrl": self.base_url_for(pid) or "",
+            })
+        return out
+
+    def public(self):
+        """Settings safe to send to the UI: keys are never included."""
+        data = self.snapshot()
+        data.pop("keys", None)
+        key, source = self.key_for(data["provider"])
+        data["api_key"] = ""
+        data["has_key"] = bool(key)
+        data["key_hint"] = _hint(key)
+        data["key_source"] = source
+        data["model"] = self.model_for(data["provider"])
+        data["provider_name"] = PROVIDERS[data["provider"]]["name"]
+        data["local"] = is_local(data["provider"])
+        return data
+
+    def update(self, changes):
+        """Validates and saves the given changes. An empty key keeps the stored one."""
+        with self._lock:
+            data = self._data
+            if "provider" in changes:
+                if changes["provider"] not in PROVIDERS:
+                    raise ValueError(f"Unknown provider: {changes['provider']}")
+                data["provider"] = changes["provider"]
+            target = changes.get("for_provider") or data["provider"]
+            if target not in PROVIDERS:
+                raise ValueError(f"Unknown provider: {target}")
+            if "api_key" in changes:
+                key = str(changes["api_key"] or "").strip()
+                if key:
+                    data["keys"][target] = key
+            if changes.get("clear_api_key"):
+                data["keys"].pop(target, None)
+            if "model" in changes and str(changes["model"]).strip():
+                data["models"][target] = str(changes["model"]).strip()
+            if "base_url" in changes:
+                url = str(changes["base_url"] or "").strip()
+                if url:
+                    data["base_urls"][target] = url
+                else:
+                    data["base_urls"].pop(target, None)
+            if "temperature" in changes:
+                data["temperature"] = min(1.0, max(0.0, float(changes["temperature"])))
+            if "concurrency" in changes:
+                data["concurrency"] = min(MAX_CONCURRENCY, max(1, int(changes["concurrency"])))
+            if "context_tokens" in changes:
+                tokens = int(changes["context_tokens"] or 0)
+                data["context_tokens"] = 0 if tokens <= 0 else min(2_097_152, max(2048, tokens))
+            for flag in ("analyze_only", "skip_unchanged"):
+                if flag in changes:
+                    data[flag] = bool(changes[flag])
+            if isinstance(changes.get("model_dirs"), list):
+                dirs = []
+                for d in changes["model_dirs"]:
+                    if isinstance(d, str) and d.strip() and d.strip() not in dirs:
+                        dirs.append(d.strip())
+                data["model_dirs"] = dirs
+            if changes.get("theme") in THEMES:
+                data["theme"] = changes["theme"]
+            if isinstance(changes.get("checks"), dict):
+                for k, v in changes["checks"].items():
+                    if k in CHECK_CATEGORIES:
+                        data["checks"][k] = bool(v)
+            atomic_write_json(self.path, data)
