@@ -96,12 +96,13 @@ Each release has `SHA256SUMS.txt`. Put it next to the file you downloaded and ru
 
 **Optional, cloud models:** open **Settings → Models**, pick a provider and paste your API key.
 
-## Privacy
+## Privacy and safety
 
 - With a local model, your code never leaves your computer and Wolf Code works offline.
 - With a cloud model, the code being analyzed is sent to the provider you chose, with your key.
-- API keys are saved in your user profile, never in the project folder, and are never sent to the UI.
+- API keys are saved in your user profile, readable only by your user account, never in the project folder, and are never sent to the UI.
 - Your files are only changed when you accept a fix, and each one is backed up first.
+- **Debug runs code.** To check fixes, Debug runs the project's tests (pytest) and the fixes the model proposes, on your computer, with your user account's permissions. This happens in a temporary copy of the project, so your files stay untouched, but the code itself is not isolated from the rest of your computer. Use Debug only on projects you would trust to run their tests yourself. Projects without tests are only checked, never run.
 
 ## Your data, logs and uninstalling
 

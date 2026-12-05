@@ -34,6 +34,19 @@ main.py                    starts the window (pywebview) and loads Web/index.htm
 The UI never talks to the network or the file system directly: everything goes through `ApiBridge`.
 API keys stay in the backend (`config.py`) and are never sent to the UI.
 
+### Security model
+
+- **Local only.** pywebview serves `Web/` from a server bound to `127.0.0.1`; the bridge is not reachable
+  over HTTP. Model output is rendered as text by `Markdown.tsx` (no HTML), so an answer can't inject script.
+- **Private app data.** `config.app_data_dir()` is `0700` and `atomic_write_json()` writes `0600` files on
+  macOS/Linux: settings hold API keys, and `backups/` holds copies of the user's code.
+- **Debug runs code.** `verify.Sandbox` is a temporary *copy* of the project, not an isolation boundary:
+  pytest, the project's own `.venv` Python and model-written fixes run with the user's permissions and
+  environment. The copy protects the user's files only: `Sandbox.write()` replaces symlinks inside the
+  copy before writing, so a fix can never write through a link into a real file. Keep it that way, and
+  keep tests out of anything that runs without the user clicking Debug.
+- `WOLF_DEBUG_PORT` exposes the page, and with it the bridge, to local DevTools: development only.
+
 ### What differs per platform
 
 The Python backend and the UI are the same on every OS. Only the window shell and packaging differ:

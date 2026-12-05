@@ -490,6 +490,25 @@ def test_local_first_by_default(appdata):
     assert s.provider() == "ollama" and s.is_configured("ollama")  # works offline, no key needed
 
 
+@pytest.mark.skipif(os.name != "posix", reason="Windows limits %APPDATA% to its user already")
+def test_keys_and_backups_are_private_to_the_user(appdata):
+    from backend.config import app_data_dir
+    folder = app_data_dir()
+    os.chmod(folder, 0o755)  # as older versions left it
+    _make_bridge()  # saves settings with an API key
+    assert os.stat(app_data_dir()).st_mode & 0o777 == 0o700
+    settings = os.path.join(folder, "settings.json")
+    assert os.stat(settings).st_mode & 0o777 == 0o600
+    assert "gsk_test_key_0123456789" in open(settings, encoding="utf-8").read()
+
+
+def test_settings_file_is_plain_json(appdata):
+    _make_bridge()
+    from backend.config import app_data_dir
+    raw = open(os.path.join(app_data_dir(), "settings.json"), "rb").read()
+    assert b"\r\r\n" not in raw and json.loads(raw)["provider"]
+
+
 def test_workspace_listing_hides_build_folders(appdata):
     folder = os.path.join(appdata, "ws")
     for d in ("src", "node_modules", ".git"):

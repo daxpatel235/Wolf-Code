@@ -37,15 +37,26 @@ MAX_CONCURRENCY = 16
 
 
 def app_data_dir():
+    """The folder holds API keys and backups of the user's code: on macOS and Linux only the
+    user may open it (Windows already limits %APPDATA% to its user)."""
     base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
     path = os.path.join(base, "WolfCode")
-    os.makedirs(path, exist_ok=True)
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    if os.name == "posix":
+        try:
+            os.chmod(path, 0o700)  # also folders created by older versions with the default mode
+        except OSError:
+            pass
     return path
 
 
 def atomic_write_json(path, data):
+    """Writes data readable and writable by the user only (settings hold API keys)."""
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with open(fd, "w", encoding="utf-8") as f:
+        if os.name == "posix":
+            os.fchmod(f.fileno(), 0o600)  # a leftover .tmp keeps its old mode otherwise
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
 

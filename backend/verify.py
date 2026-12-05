@@ -234,8 +234,29 @@ class Sandbox:
             return f.read()
 
     def write(self, real_path, text):
-        with open(self.path_for(real_path), "w", encoding="utf-8", newline="") as f:
+        with open(self._own_path(self.path_for(real_path)), "w", encoding="utf-8", newline="") as f:
             f.write(text)
+
+    def _own_path(self, target):
+        """target as a real file inside the copy. The copy keeps symlinks as links, and writing
+        through one would change what it points to: possibly the user's own file, before they
+        accepted anything. Linked folders on the way are copied in, a linked file is dropped
+        (write() then creates a plain file in its place)."""
+        rel = os.path.relpath(target, self.copy)
+        if rel == os.pardir or rel.startswith(os.pardir + os.sep) or os.path.isabs(rel):
+            raise ValueError(f"{target} is outside the project copy")
+        current = self.copy
+        parts = rel.split(os.sep)
+        for i, part in enumerate(parts):
+            current = os.path.join(current, part)
+            if os.path.islink(current):
+                source = os.path.realpath(current)
+                os.unlink(current)
+                if i < len(parts) - 1 and os.path.isdir(source):
+                    shutil.copytree(source, current, symlinks=True)
+        if not os.path.realpath(current).startswith(os.path.realpath(self.copy) + os.sep):
+            raise ValueError(f"{target} resolves outside the project copy")
+        return current
 
     def close(self):
         shutil.rmtree(self.dir, ignore_errors=True)

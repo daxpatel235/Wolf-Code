@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Security
+- Debug never changes your real files while it tries fixes, even when a project file or folder is a symbolic link to somewhere else. Before, a candidate fix for a linked file could be written through the link before you accepted it.
+- On macOS and Linux, the settings folder (`~/.config/WolfCode`, which holds API keys and backups of your code) is now readable only by your user account.
+- The README explains that Debug runs the project's tests and the proposed fixes on your computer, so it should only be used on projects you trust.
+
 ## [0.1.0] - 2026-12-05
 
 The first release of **Wolf Code**: a desktop code editor with a debugging agent, built for local LLMs. It runs on your own GPU, Mac or CPU through Ollama, LM Studio or llama.cpp, works offline, and checks every fix against your tests before you see it.

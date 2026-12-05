@@ -141,6 +141,40 @@ def test_sandbox_code_wins_over_an_installed_copy(tmp_path, monkeypatch):
     assert result["passed"] == {"tests/test_mod.py::test_value"}, result
 
 
+def _symlink(target, link, is_dir=False):
+    try:
+        os.symlink(target, link, target_is_directory=is_dir)
+    except (OSError, NotImplementedError):
+        pytest.skip("creating symlinks is not permitted here")
+
+
+def test_sandbox_never_writes_through_symlinks(tmp_path):
+    """A project file or folder that links elsewhere must not let a candidate fix change the real
+    file: the user's files are only written when they accept a fix."""
+    outside = tmp_path / "outside"
+    (outside / "lib").mkdir(parents=True)
+    (outside / "shared.py").write_text("x = 1\n")
+    (outside / "lib" / "util.py").write_text("y = 1\n")
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "app.py").write_text("z = 1\n")
+    _symlink(str(outside / "shared.py"), str(project / "shared.py"))
+    _symlink(str(outside / "lib"), str(project / "lib"), is_dir=True)
+
+    with verify.Sandbox(str(project)) as box:
+        box.write(str(project / "shared.py"), "x = 2\n")
+        box.write(str(project / "lib" / "util.py"), "y = 2\n")
+        box.write(str(project / "app.py"), "z = 2\n")
+        assert box.read(str(project / "shared.py")) == "x = 2\n"
+        assert box.read(str(project / "lib" / "util.py")) == "y = 2\n"
+        with pytest.raises(ValueError):
+            box.write(str(tmp_path / "elsewhere.py"), "nope\n")
+    assert (outside / "shared.py").read_text() == "x = 1\n"
+    assert (outside / "lib" / "util.py").read_text() == "y = 1\n"
+    assert (project / "app.py").read_text() == "z = 1\n"
+    assert not (tmp_path / "elsewhere.py").exists()
+
+
 def test_no_tests_no_runner(tmp_path):
     (tmp_path / "app.py").write_text("x = 1\n")
     assert verify.find_test_runner(str(tmp_path)) is None
