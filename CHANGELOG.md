@@ -23,6 +23,22 @@
 - **Models are let go.** Closing Wolf Code unloads the local models it loaded, and stops Ollama or LM Studio's server if Wolf Code started it. Models loaded by other apps are left alone.
 - **Idle models.** If a model Wolf Code loaded sits unused for 10 minutes, Wolf Code asks whether to unload it and free the memory. Both can be changed in **Settings → Local AI & GPU**.
 
+### Known issues
+- **The setup screen is new.** Installing Ollama and downloading models are covered by automated tests on Windows, macOS and Linux, but haven't yet been tried by hand on a computer without Ollama, especially on a Mac or Linux. The same goes for the setup screen and the loading card in the installed app. If installing Ollama fails, install it from [ollama.com](https://ollama.com/download) and choose **Re-check** in **Settings → Local AI & GPU**. Please [open an issue](https://github.com/daxpatel235/Wolf-Code/issues) with your `wolfcode.log` so it can be fixed.
+- **macOS hardware panel:** the CPU load figure stays empty, and on Intel Macs the graphics card isn't listed. Local models on an Intel Mac run on the CPU, and the recommendations already account for that. A fix is planned.
+- **The apps aren't code-signed yet.** Windows SmartScreen may warn: click **More info → Run anyway**. On a Mac, right-click the app and choose **Open** the first time, or allow it in **System Settings → Privacy & Security**.
+- **Linux AppImage** uses the Qt libraries already on your system. If it doesn't start, install the `.deb` or `.rpm` instead.
+- Fixes are checked against your tests in **Python projects that use pytest**. In other languages Wolf Code still finds and fixes bugs, but can't run the tests.
+
+### Coming later
+- The macOS hardware panel fixes above
+- Benchmark a model on your computer (tokens per second) from the hardware panel
+- Code signing for Windows and macOS, so there's no "unknown publisher" warning
+- A results dashboard: totals by severity, the files with the most issues, and issue types
+- Run history
+- Export results as Markdown, JSON or SARIF
+- A command-line mode for CI
+
 ## [0.1.0] - 2026-12-05
 
 The first release of **Wolf Code**: a desktop code editor with a debugging agent, built for local LLMs. It runs on your own GPU, Mac or CPU through Ollama, LM Studio or llama.cpp, works offline, and checks every fix against your tests before you see it.
