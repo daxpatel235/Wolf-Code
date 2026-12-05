@@ -132,8 +132,8 @@ jobs:
 
       - name: Install system packages (Qt runtime libs, packaging tools)
         run: |
-          # The app's runtime libraries: the same list the .deb depends on (first alternative = 22.04 name).
-          runtime_libs="$(sed -e 's/#.*//' -e 's/|.*//' packaging/linux/deb-depends.txt | xargs)"
+          # The app's runtime libraries: the same list the .deb depends on (last alternative = 22.04 name).
+          runtime_libs="$(sed -e 's/#.*//' -e 's/.*|//' packaging/linux/deb-depends.txt | xargs)"
           # Retries and falls back to Ubuntu's own mirrors if the runner's Azure mirror is unreachable.
           bash scripts/ci_apt_install.sh $runtime_libs \
             rpm ruby ruby-dev build-essential file desktop-file-utils

@@ -1,5 +1,9 @@
 # Debian/Ubuntu package dependencies for the .deb, one per line: "<depends>  # <sonames it provides>".
-# "a | b" alternatives cover Ubuntu 24.04's 64-bit time_t renames (…t64 packages).
+# "a | b" alternatives cover Ubuntu 24.04's 64-bit time_t renames: the …t64 package always comes
+# first, the old (Ubuntu 22.04 / Debian 12) name last. apt takes the first alternative it can
+# satisfy, and on 24.04 the old names can be *virtual*: "libasound2" there is provided only by
+# liboss4-salsa-asound2 (salsa-lib, an ALSA stand-in without the sequencer API), which breaks
+# Qt WebEngine with "undefined symbol: snd_midi_event_free". tests/test_packaging.py checks the order.
 # Every soname in qt-sonames.txt must appear in a comment here (tests/test_packaging.py).
 libc6  # libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2
 libstdc++6  # libstdc++.so.6
@@ -7,7 +11,7 @@ libgcc-s1  # libgcc_s.so.1
 libatomic1  # libatomic.so.1
 zlib1g  # libz.so.1
 libzstd1  # libzstd.so.1
-libglib2.0-0 | libglib2.0-0t64  # libglib-2.0.so.0 libgthread-2.0.so.0
+libglib2.0-0t64 | libglib2.0-0  # libglib-2.0.so.0 libgthread-2.0.so.0
 libdbus-1-3  # libdbus-1.so.3
 libexpat1  # libexpat.so.1
 libfontconfig1  # libfontconfig.so.1
@@ -15,7 +19,7 @@ libfreetype6  # libfreetype.so.6
 libgssapi-krb5-2  # libgssapi_krb5.so.2
 libnss3  # libnss3.so libnssutil3.so libsmime3.so
 libnspr4  # libnspr4.so libplc4.so libplds4.so
-libasound2 | libasound2t64  # libasound.so.2
+libasound2t64 | libasound2  # libasound.so.2
 libegl1  # libEGL.so.1
 libgl1  # libGL.so.1
 libgbm1  # libgbm.so.1

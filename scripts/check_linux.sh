@@ -51,6 +51,9 @@ docker run --rm -e QT_QPA_PLATFORM=offscreen -e DEBIAN_FRONTEND=noninteractive \
   -v "$PWD/dist:/dist:ro" -v "$PWD/scripts:/scripts:ro" ubuntu:24.04 bash -euo pipefail -c "
     apt-get update -qq
     apt-get install -y -qq /dist/$(basename "$DEB") >/dev/null
+    # The real ALSA, not salsa-lib (the only provider of the virtual libasound2 on 24.04).
+    dpkg -s libasound2t64 >/dev/null || { echo 'libasound2t64 was not installed'; exit 1; }
+    if dpkg -s liboss4-salsa-asound2 >/dev/null 2>&1; then echo 'apt chose salsa-lib for ALSA'; exit 1; fi
     wolf-code --self-test /tmp/report.txt || { cat /tmp/report.txt; exit 1; }
     cat /tmp/report.txt
     bash /scripts/linux_ldd_check.sh /opt/wolf-code

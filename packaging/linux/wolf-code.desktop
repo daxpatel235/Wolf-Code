@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Wolf Code
-Comment=Wolf Code
+Comment=Find and fix bugs with local LLMs
 Exec=wolf-code
 Icon=wolf-code
 Terminal=false

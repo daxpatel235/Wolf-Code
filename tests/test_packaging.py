@@ -228,6 +228,19 @@ def test_every_qt_system_library_has_a_deb_dependency():
         assert must in sonames
 
 
+def test_deb_alternatives_put_the_t64_package_first():
+    # apt takes the first alternative it can satisfy. On Ubuntu 24.04 an old name such as
+    # "libasound2" is a virtual package provided only by salsa-lib, so the t64 name must come first.
+    lines = _data_lines(ROOT / "packaging" / "linux" / "deb-depends.txt")
+    alternatives = [line.split("#", 1)[0] for line in lines if "|" in line.split("#", 1)[0]]
+    assert alternatives, "expected t64 alternatives (e.g. libasound2t64 | libasound2)"
+    for dep in alternatives:
+        names = [n.strip() for n in dep.split("|")]
+        assert names[0].endswith("t64"), f"put the t64 package first: {dep.strip()}"
+        assert not names[-1].endswith("t64"), f"the last alternative must be the 22.04 name: {dep.strip()}"
+    assert any(n.strip() == "libasound2t64" for dep in alternatives for n in dep.split("|"))
+
+
 def test_desktop_entry():
     entry = (ROOT / "packaging" / "linux" / "wolf-code.desktop").read_text(encoding="utf-8")
     for line in ("Type=Application", "Exec=wolf-code", "Icon=wolf-code", "Terminal=false"):
