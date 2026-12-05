@@ -1,8 +1,22 @@
 # Changelog
 
-## [0.1.0] - 2026-11-28
+## [0.1.0] - 2026-12-05
 
-The first release of **Wolf Code**: a code editor with a debugging agent, built for local LLMs. It runs on your own GPU, Mac or CPU through Ollama, LM Studio or llama.cpp, works offline, and checks every fix against your tests before you see it.
+The first release of **Wolf Code**: a desktop code editor with a debugging agent, built for local LLMs. It runs on your own GPU, Mac or CPU through Ollama, LM Studio or llama.cpp, works offline, and checks every fix against your tests before you see it.
+
+### Download
+
+| Your computer | File |
+|---|---|
+| Windows 10/11 (64-bit) | `WolfCode-0.1.0-x64-setup.exe`: installs for your user, no admin needed |
+| Windows, managed by IT | `WolfCode-0.1.0-x64.msi`: Intune, Group Policy, `msiexec /qn` |
+| Mac with Apple silicon (M1 and later) | `WolfCode-0.1.0-aarch64.dmg` |
+| Mac with an Intel processor | `WolfCode-0.1.0-x64.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `WolfCode-0.1.0-amd64.deb`: `sudo apt install ./WolfCode-0.1.0-amd64.deb` |
+| Fedora, RHEL, openSUSE | `WolfCode-0.1.0-x86_64.rpm`: `sudo dnf install ./WolfCode-0.1.0-x86_64.rpm` |
+| Any other Linux (64-bit) | `WolfCode-0.1.0-amd64.AppImage`: `chmod +x`, then run it |
+
+`SHA256SUMS.txt` lists a checksum for every file. Installation steps for each system are in the [README](https://github.com/daxpatel235/Wolf-Code#install).
 
 ### Highlights
 - **Local LLMs first.** Works with Ollama (the default), LM Studio, llama.cpp or any OpenAI-compatible server on your PC. No API key, no internet. Wolf Code finds models already on your computer, from any app, and can add them to Ollama. It can also start Ollama, and it shows the command to download each recommended model.
@@ -14,13 +28,26 @@ The first release of **Wolf Code**: a code editor with a debugging agent, built 
 - **Backups and undo.** Every file is backed up before a fix is written, and **Revert last fix** restores it.
 - **Git aware.** Load only changed files, and commit accepted fixes to a separate `wolf-code/fixes-…` branch.
 - **Cloud models too, if you want them.** Anthropic, OpenAI, Google Gemini, Groq, OpenRouter, DeepSeek, Mistral and xAI with your own key. Keys are stored in your user profile and never sent back to the UI.
-- **Installers for every desktop.** Windows `x64-setup.exe` and `.msi`, macOS `.dmg` for Apple silicon and Intel, and Linux `.AppImage`, `.deb` and `.rpm`.
+
+### Tested on
+Every installer in this release was installed and started (`--self-test`) by CI before publishing:
+- **Windows:** `setup.exe` and `.msi` install, start, and uninstall on Windows Server 2025 (Windows 11 base).
+- **macOS:** both `.dmg` files mount and start on macOS 15 (Apple silicon and Intel).
+- **Linux:** the `.deb` on Ubuntu 22.04 and a clean Ubuntu 24.04, the `.rpm` on a clean Fedora, and the AppImage on Ubuntu 22.04. Each run also checks that every Qt library the app loads finds its system libraries.
+
+### Known issues
+- **The apps aren't code-signed yet.** Windows SmartScreen may warn: click **More info → Run anyway**. On a Mac, right-click the app and choose **Open** the first time, or allow it in **System Settings → Privacy & Security**.
+- **macOS hardware panel:** the CPU load figure stays empty, and on Intel Macs the graphics card isn't listed. Local models on an Intel Mac run on the CPU, and the recommendations already account for that.
+- **Linux AppImage** uses the Qt libraries already on your system. If it doesn't start, install the `.deb` or `.rpm` instead, which install everything it needs. If it says FUSE is missing, start it with `--appimage-extract-and-run`.
+- Fixes are checked against your tests in **Python projects that use pytest**. In other languages Wolf Code still finds and fixes bugs, but can't run the tests.
 
 ### License
-- Wolf Code is released under the **MIT License**. The Windows installers show it on a license page that you accept before installing. It is also included with the macOS and Linux packages. Third-party components are listed in `THIRD_PARTY_NOTICES.md`.
+- Wolf Code is released under the **MIT License**. The Windows installers show it on a license page that you accept before installing. It is also included with the macOS and Linux packages. Third-party components are listed in `THIRD_PARTY_NOTICES.md`. The Linux packages include PyQt6, which is GPL v3.
 
-### Developer
-- Tests cover every pipeline step: the agent, sandboxed test runs, model profiles for many machines, the hardware panel, window controls and packaging.
-- GitHub Actions builds every installer on each push, installs or mounts it on a CI runner, and runs the app's `--self-test` there.
-- Releases can be started from the GitHub Actions page (Run workflow) or by pushing a `v*.*.*` tag.
+### For developers
+- **Stack:** Python 3.12 backend + React 19 / TypeScript / Monaco UI in a native window (pywebview): WebView2 on Windows, WebKit on macOS, Qt WebEngine on Linux. Packaged with PyInstaller.
+- **Build from source** and project layout: see [DEVELOPMENT.md](https://github.com/daxpatel235/Wolf-Code/blob/main/DEVELOPMENT.md).
+- **Tests** cover every pipeline step: the agent, sandboxed test runs, model profiles for many machines, the hardware panel, window controls, the UI (headless browser smoke test) and packaging. They run on Windows, macOS and Linux for every push.
+- **CI** builds all seven installers on every push, installs or mounts each one on a runner, and runs the app's `--self-test` there. Releases are built by the same workflow and publish only if every check passes.
+- **Linux packaging:** the `.deb` names the 64-bit-time (`…t64`) packages first so Ubuntu 24.04 gets the real ALSA library, not the salsa-lib stand-in that breaks Qt WebEngine. The build uses the system's copies of graphics, Kerberos and other libraries the packages depend on, not copies from the build machine.
 - `scripts/make_icons.py` draws the logo and all installer artwork from one geometry, with no dependencies.

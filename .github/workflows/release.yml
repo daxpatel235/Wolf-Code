@@ -124,7 +124,8 @@ jobs:
           else
             args+=(--target "${GITHUB_SHA}")  # manual run: create the tag on the commit that was built
           fi
-          if [ "${DRAFT}" = "true" ]; then args+=(--draft); fi
+          # A published release is always marked Latest: the README's download link and badge point to it.
+          if [ "${DRAFT}" = "true" ]; then args+=(--draft); else args+=(--latest); fi
           gh release create "v$v" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Wolf Code $v" \

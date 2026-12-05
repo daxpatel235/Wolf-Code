@@ -6,27 +6,7 @@
 
 Wolf Code is a desktop code editor with a debugging agent, built for **local LLMs**. It runs on your own GPU, Mac or CPU through Ollama, LM Studio or llama.cpp, works offline, and needs no API key. It finds bugs, proposes fixes, and checks every fix against your project's tests before you see it.
 
-## Download
-
-Get the latest version from the [Releases page](https://github.com/daxpatel235/Wolf-Code/releases/latest):
-
-| Platform | File | Notes |
-|---|---|---|
-| Windows | `WolfCode-<version>-x64-setup.exe` | **Recommended.** Installs for your user, no admin needed |
-| Windows | `WolfCode-<version>-x64.msi` | For companies: Intune, Group Policy, `msiexec /qn` |
-| macOS (Apple silicon) | `WolfCode-<version>-aarch64.dmg` | Open, drag Wolf Code to Applications |
-| macOS (Intel) | `WolfCode-<version>-x64.dmg` | Open, drag Wolf Code to Applications |
-| Linux | `WolfCode-<version>-amd64.AppImage` | `chmod +x` and run, works on most distros |
-| Linux (Debian/Ubuntu) | `WolfCode-<version>-amd64.deb` | `sudo apt install ./WolfCode-<version>-amd64.deb` |
-| Linux (Fedora/RHEL/openSUSE) | `WolfCode-<version>-x86_64.rpm` | `sudo dnf install ./WolfCode-<version>-x86_64.rpm` |
-
-`SHA256SUMS.txt` in each release lists checksums for every file.
-
-**First launch:** the apps aren't code-signed yet.
-- **Windows:** SmartScreen may warn. Click **More info → Run anyway**. Needs the Microsoft Edge WebView2 Runtime, which comes with Windows 11 and up-to-date Windows 10.
-- **macOS:** right-click the app and choose **Open**, or allow it in **System Settings → Privacy & Security**. Needs macOS 11 or later.
-
-See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
+**[⬇ Download the latest version](https://github.com/daxpatel235/Wolf-Code/releases/latest)** · [What's new](CHANGELOG.md) · [Build from source](DEVELOPMENT.md)
 
 ## Features
 
@@ -40,54 +20,121 @@ See [CHANGELOG.md](CHANGELOG.md) for what's new in each version.
 - **Git aware.** Load only changed files, and commit accepted fixes to a separate `wolf-code/fixes-…` branch.
 - **Languages:** Python, JavaScript/JSX, TypeScript/TSX, Java, C, C++, Go, Rust, PHP, Ruby, Swift and Kotlin. Fixes are checked against your tests in Python projects that use pytest.
 
+## Install
+
+Download the file for your computer from the [latest release](https://github.com/daxpatel235/Wolf-Code/releases/latest):
+
+| Your computer | File |
+|---|---|
+| Windows 10/11 (64-bit) | `WolfCode-<version>-x64-setup.exe` (**recommended**, no admin needed) |
+| Windows, managed by IT | `WolfCode-<version>-x64.msi` |
+| Mac with Apple silicon (M1 and later) | `WolfCode-<version>-aarch64.dmg` |
+| Mac with an Intel processor | `WolfCode-<version>-x64.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `WolfCode-<version>-amd64.deb` |
+| Fedora, RHEL, openSUSE | `WolfCode-<version>-x86_64.rpm` |
+| Any other Linux (64-bit) | `WolfCode-<version>-amd64.AppImage` |
+
+Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" means Apple silicon, "Processor: Intel" means Intel.
+
+### Windows
+
+1. Run `WolfCode-<version>-x64-setup.exe`.
+2. If SmartScreen says "Windows protected your PC", click **More info → Run anyway**. The app isn't code-signed yet.
+3. Accept the license, pick a folder, and start Wolf Code from the Start menu.
+
+Wolf Code needs the Microsoft Edge WebView2 Runtime. It comes with Windows 11 and up-to-date Windows 10; if it's missing, Wolf Code tells you and you can get it from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+For IT departments: the `.msi` installs for all users and supports silent installs (`msiexec /i WolfCode-<version>-x64.msi /qn`), Intune and Group Policy.
+
+### macOS
+
+1. Open the `.dmg` and drag **Wolf Code** to **Applications**.
+2. The first time, right-click Wolf Code in Applications and choose **Open**, then **Open** again. (Or allow it in **System Settings → Privacy & Security**.) The app isn't notarized by Apple yet.
+
+Needs macOS 11 Big Sur or later.
+
+### Linux
+
+Ubuntu, Debian and similar:
+
+```bash
+sudo apt install ./WolfCode-<version>-amd64.deb
+```
+
+Fedora, RHEL, openSUSE:
+
+```bash
+sudo dnf install ./WolfCode-<version>-x86_64.rpm      # openSUSE: sudo zypper install ./WolfCode-<version>-x86_64.rpm
+```
+
+The packages install everything Wolf Code needs. Start it from your app menu or run `wolf-code`.
+Tested on Ubuntu 22.04, Ubuntu 24.04 and Fedora.
+
+**AppImage** (no install):
+
+```bash
+chmod +x WolfCode-<version>-amd64.AppImage
+./WolfCode-<version>-amd64.AppImage
+```
+
+The AppImage uses the Qt libraries already on your system. If it doesn't start, use the `.deb` or `.rpm` instead. If it says FUSE is missing, run it with `--appimage-extract-and-run`.
+
+### Check your download (optional)
+
+Each release has `SHA256SUMS.txt`. Put it next to the file you downloaded and run:
+
+- Linux: `sha256sum -c SHA256SUMS.txt --ignore-missing`
+- macOS: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`
+- Windows (PowerShell): `Get-FileHash .\WolfCode-<version>-x64-setup.exe`, then compare it with the line in `SHA256SUMS.txt`
+
 ## Getting started
 
 1. Install [Ollama](https://ollama.com/download). Wolf Code uses it by default.
 2. Open **Settings → Local AI & GPU**. Wolf Code shows the models that fit your hardware and the command to download each one, and lists models you already have.
 3. Open a project folder and click **Debug**.
+4. Review the proposed fixes in the side-by-side diff and accept the ones you want. **Revert last fix** undoes them.
 
-**Optional, cloud models:** open **Settings → Models**, pick a provider and paste your API key. Keys are saved in your user profile (`%APPDATA%\WolfCode` on Windows, `~/.config/WolfCode` elsewhere), never in the project folder, and are never sent to the UI.
+**Optional, cloud models:** open **Settings → Models**, pick a provider and paste your API key.
 
-Logs are in the same folder (`wolfcode.log`) if something goes wrong.
+## Privacy
 
-## Development
+- With a local model, your code never leaves your computer and Wolf Code works offline.
+- With a cloud model, the code being analyzed is sent to the provider you chose, with your key.
+- API keys are saved in your user profile, never in the project folder, and are never sent to the UI.
+- Your files are only changed when you accept a fix, and each one is backed up first.
 
-```bash
-py -3.12 -m venv venv
-venv\Scripts\activate                 # macOS/Linux: source venv/bin/activate
-pip install -r requirements.txt -r requirements-dev.txt
-(cd frontend && npm ci && npm run build)
+## Your data, logs and uninstalling
 
-python main.py          # run from source
-ruff check .            # lint
-python -m pytest        # tests (the UI smoke test uses headless Chrome/Edge if installed)
-```
+Settings, backups and the log file (`wolfcode.log`) are in:
 
-On Linux, also run `pip install -r requirements-linux.txt` (Qt backend).
+| | Folder |
+|---|---|
+| Windows | `%APPDATA%\WolfCode` |
+| macOS, Linux | `~/.config/WolfCode` |
 
-### Building installers
+To uninstall:
 
-Each platform builds on its own OS. Every build script has a matching check script that installs or mounts the result and runs the app's `--self-test`:
+- **Windows:** Settings → Apps → Installed apps → Wolf Code → Uninstall.
+- **macOS:** drag Wolf Code from Applications to the Trash.
+- **Linux:** `sudo apt remove wolf-code` or `sudo dnf remove wolf-code`. For the AppImage, delete the file.
 
-| OS | Build | Check | Extra tools |
-|---|---|---|---|
-| Windows | `.\scripts\build.ps1` | `.\scripts\check_windows.ps1` (elevated) | Inno Setup 6.3+, WiX v5 (`dotnet tool install --global wix --version 5.0.2`) |
-| macOS | `bash scripts/build_macos.sh` | `bash scripts/check_macos.sh` | none |
-| Linux | `bash scripts/build_linux.sh` | `bash scripts/check_linux.sh` | `fpm`, `rpm`, Docker (for the rpm check) |
+Uninstalling keeps your settings. Delete the folder above to remove them too.
 
-`WolfCode --self-test [report.txt]` checks an installed or built app without opening a window.
+## Troubleshooting
 
-The logo, app icons and installer artwork come from `python scripts/make_icons.py`. The README banner and GitHub social preview (`docs/`) come from `python scripts/make_banner.py`.
+| Problem | What to do |
+|---|---|
+| "Windows protected your PC" | Click **More info → Run anyway**. The app isn't code-signed yet. |
+| "Wolf Code can't be opened" on a Mac | Right-click the app → **Open**, or allow it in **System Settings → Privacy & Security**. |
+| Windows: error about WebView2 | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then start Wolf Code again. |
+| No local models listed | Install [Ollama](https://ollama.com/download) and download a model with the command shown in **Settings → Local AI & GPU**. |
+| A model is very slow | Pick a smaller model from the recommendations: models marked **Fits on GPU** are the fastest. |
+| Linux AppImage doesn't start | Install the `.deb` or `.rpm` instead, or run the AppImage from a terminal to see the error. |
+| Anything else | Check `wolfcode.log` in the folder above and [open an issue](https://github.com/daxpatel235/Wolf-Code/issues) with it. |
 
-### Releasing
+## For developers
 
-1. Set the new version in `backend/version.py` and `frontend/package.json`, and add a section for it to `CHANGELOG.md`. That section becomes the release notes.
-2. Push to `main` and wait for CI to pass. CI builds and checks every installer on Windows, macOS (Apple silicon and Intel) and Linux.
-3. Start the release, either:
-   - on GitHub: **Actions → Release → Run workflow** (tick *draft* to review the release before it goes public), or
-   - with a tag: `git tag -a v0.1.0 -m "Wolf Code 0.1.0"` then `git push origin v0.1.0`.
-
-   The Release workflow builds and checks every installer again, then publishes the GitHub release with all seven installers and `SHA256SUMS.txt`.
+Architecture, building from source, tests, installers and releases: see **[DEVELOPMENT.md](DEVELOPMENT.md)**.
 
 ## License
 
