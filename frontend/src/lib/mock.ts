@@ -214,7 +214,11 @@ export function createMockApi() {
     has_key: true, key_hint: 'sk-a…9f2c', key_source: 'settings', temperature: 0.2, concurrency: 3,
     analyze_only: false, skip_unchanged: true, checks: { bugs: true, security: true, performance: true, style: false },
     theme: 'system', models: {}, base_urls: {},
+    test_folders: new URLSearchParams(location.search).get('show') === 'permission' ? {} : { [ROOT]: 'run' },
+    unload_on_exit: true, idle_minutes: 10,
   };
+  let idle = new URLSearchParams(location.search).get('show') === 'idle'
+    ? [{ id: 'ollama||qwen2.5-coder:7b', provider: 'ollama', model: 'qwen2.5-coder:7b', idleMinutes: 12 }] : [];
   let undo = 0;
   return {
     get_version: () => delay('0.1.0', 10),
@@ -237,7 +241,8 @@ export function createMockApi() {
       if (typeof c.api_key === 'string' && c.api_key && c.for_provider) {
         Object.assign(PROVIDERS.find((x) => x.id === c.for_provider)!, { hasKey: true, configured: true, keyHint: 'new…key1' });
       }
-      for (const k of ['temperature', 'concurrency', 'context_tokens', 'analyze_only', 'skip_unchanged', 'theme', 'checks'] as const) {
+      for (const k of ['temperature', 'concurrency', 'context_tokens', 'analyze_only', 'skip_unchanged', 'theme', 'checks',
+                       'unload_on_exit', 'idle_minutes'] as const) {
         if (k in c) (settings as unknown as Record<string, unknown>)[k] = c[k];
       }
       return delay({ success: true, settings: { ...settings } }, 40);
@@ -278,6 +283,26 @@ export function createMockApi() {
                        language: 'Python', code, fixed: code, hunks: [], analyzeOnly: false }, 900);
       }
       return delay({ ...fix.analysis, code, fixed: fix.fixed, hunks: HUNKS[path] }, 1400);
+    },
+    // ?mock=demo&show=idle: a local model left loaded and unused.
+    idle_models: () => delay(idle, 10),
+    unload_models: (ids: string[]) => {
+      const unloaded = idle.filter((m) => ids.includes(m.id)).map((m) => m.model);
+      idle = idle.filter((m) => !ids.includes(m.id));
+      return delay({ success: true, unloaded }, 200);
+    },
+    keep_models: (ids: string[]) => { idle = idle.filter((m) => !ids.includes(m.id)); return delay(true, 10); },
+    // ?mock=demo&show=loading: a model halfway through loading, as the debug run starts.
+    model_load_status: () => delay(new URLSearchParams(location.search).get('show') === 'loading'
+      ? { loading: [{ provider: 'ollama', model: 'qwen2.5-coder:7b', seconds: 3.4, sizeBytes: 4_683_087_332, progress: 0.42 }], last: null }
+      : { loading: [], last: null }, 10),
+    // The demo project's tests are allowed to run; ?mock=demo&show=permission asks instead.
+    test_permission: () => delay({ folder: ROOT, hasTests: true, choice: settings.test_folders?.[ROOT] ?? '' }, 10),
+    set_test_permission: (folder: string, choice: 'run' | 'check' | '') => {
+      const folders = { ...settings.test_folders };
+      if (choice) folders[folder] = choice; else delete folders[folder];
+      settings.test_folders = folders;
+      return delay({ success: true, settings: { ...settings } }, 20);
     },
     // The debug agent: steps appear over time (tests → review each file → repair), like the real one.
     start_debug_run: (paths: string[]) => {

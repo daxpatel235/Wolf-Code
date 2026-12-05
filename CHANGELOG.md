@@ -3,9 +3,15 @@
 ## [Unreleased]
 
 ### Security
+- **Debug asks before running a project's code.** The first time you debug a folder that has tests, Wolf Code asks whether to **Run tests** or **Check without running**. With "check", no code from the project runs: fixes are checked for syntax errors and undefined names only. The answer is remembered per folder and can be changed in **Settings → Analysis**.
 - Debug never changes your real files while it tries fixes, even when a project file or folder is a symbolic link to somewhere else. Before, a candidate fix for a linked file could be written through the link before you accepted it.
 - On macOS and Linux, the settings folder (`~/.config/WolfCode`, which holds API keys and backups of your code) is now readable only by your user account.
-- The README explains that Debug runs the project's tests and the proposed fixes on your computer, so it should only be used on projects you trust.
+
+### Local models
+- **No more console windows on Windows.** When Wolf Code started Ollama, every model load (and Ollama's GPU checks) opened a terminal window or tab that closed again a moment later, dozens of times. Ollama now runs fully in the background.
+- **Model loading is shown.** While a local model loads, a card shows what it is doing and how far it is ("Reading the model into memory: 1.2 GB of 4.7 GB", 26%), then how long it took and whether the model fits on the GPU or partly runs from RAM. The result is also written to the Output panel.
+- **Models are let go.** Closing Wolf Code unloads the local models it loaded, and stops Ollama or LM Studio's server if Wolf Code started it. Models loaded by other apps are left alone.
+- **Idle models.** If a model Wolf Code loaded sits unused for 10 minutes, Wolf Code asks whether to unload it and free the memory. Both can be changed in **Settings → Local AI & GPU**.
 
 ## [0.1.0] - 2026-12-05
 

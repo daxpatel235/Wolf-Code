@@ -102,7 +102,16 @@ Each release has `SHA256SUMS.txt`. Put it next to the file you downloaded and ru
 - With a cloud model, the code being analyzed is sent to the provider you chose, with your key.
 - API keys are saved in your user profile, readable only by your user account, never in the project folder, and are never sent to the UI.
 - Your files are only changed when you accept a fix, and each one is backed up first.
-- **Debug runs code.** To check fixes, Debug runs the project's tests (pytest) and the fixes the model proposes, on your computer, with your user account's permissions. This happens in a temporary copy of the project, so your files stay untouched, but the code itself is not isolated from the rest of your computer. Use Debug only on projects you would trust to run their tests yourself. Projects without tests are only checked, never run.
+- **Debug asks before running code.** To check fixes, Debug runs the project's tests (pytest) and the fixes the model proposes, on your computer, with your user account's permissions. This happens in a temporary copy of the project, so your files stay untouched, but the code itself is not isolated from the rest of your computer. So the first time you debug a folder with tests, Wolf Code asks: **Run tests** or **Check without running**. Choose to run only for code you trust. Your answer is remembered per folder and can be changed in **Settings → Analysis**. Projects without tests are only checked, never run.
+
+## Local models and memory
+
+A loaded local model holds GPU memory (or RAM) until something unloads it.
+
+- **Loading** a model takes a few seconds to a few minutes, depending on its size and your disk. Wolf Code shows the progress, then whether the model fits on your GPU or partly runs from RAM (slower). If it doesn't fit, pick a smaller model.
+- **When you close Wolf Code**, it unloads the models it loaded. If Wolf Code started Ollama or LM Studio's server for you, it stops it too. Models that another app loaded are left alone.
+- **While Wolf Code is open**, if a model it loaded sits unused (no Debug or question running) for 10 minutes, Wolf Code asks whether to **Unload** it or **Keep loaded**.
+- Both can be changed in **Settings → Local AI & GPU**. Unloading LM Studio models needs LM Studio's `lms` command-line tool.
 
 ## Your data, logs and uninstalling
 

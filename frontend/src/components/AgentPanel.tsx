@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
-  ArrowUp, Bug, Check, CircleCheck, CircleX, FileCode, GitCompareArrows, Info, MessageSquarePlus, Square, X,
+  ArrowUp, Bug, Check, CircleCheck, CircleX, FileCode, GitCompareArrows, Info, MessageSquarePlus, ShieldAlert, ShieldCheck,
+  Square, X,
 } from 'lucide-react';
 import {
-  acceptFix, activePath, askAgent, debugActive, debugWorkspace, newSession, openDiff, openFile, rejectFix, stopDebug,
-  useStore, type AgentItem,
+  acceptFix, activePath, answerTestPermission, askAgent, debugActive, debugWorkspace, newSession, openDiff, openFile,
+  rejectFix, stopDebug, useStore, type AgentItem,
 } from '../store';
 import { basename, mod, plural } from '../lib/util';
 import { Badge, Button, IconButton, SeverityIcon, Spinner } from './ui';
@@ -93,7 +94,38 @@ function AgentRow({ item }: { item: AgentItem }) {
       return <Step item={item} />;
     case 'fix':
       return <FixCard path={item.path} />;
+    case 'permission':
+      return <PermissionCard item={item} />;
   }
+}
+
+function PermissionCard({ item }: { item: Extract<AgentItem, { kind: 'permission' }> }) {
+  if (item.answer) {
+    return (
+      <div className="rise flex gap-2 text-[12.5px]">
+        <span className="mt-[3px] flex w-3.5 shrink-0 justify-center"><ShieldCheck size={13} className="text-fg-3" /></span>
+        <span className="text-fg-2">
+          {item.answer === 'run' ? 'Tests allowed to run' : 'Checking without running code'} in {basename(item.folder)}
+          <span className="text-fg-3"> · change it in Settings → Analysis</span>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="rise rounded-lg border border-amber/40 bg-bg px-3 py-2.5 text-[12.5px]">
+      <div className="flex items-center gap-1.5 font-medium"><ShieldAlert size={14} className="text-amber" />Run this project's tests?</div>
+      <p className="mt-1 text-fg-2">
+        <span className="font-mono text-[11.5px]" title={item.folder}>{basename(item.folder)}</span> has tests. Running them
+        checks every fix, but it also runs the project's code and the model's fixes on this computer, with your permissions.
+        Only run code you trust.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <Button size="sm" variant="primary" onClick={() => answerTestPermission(item.id, 'run')}>Run tests</Button>
+        <Button size="sm" onClick={() => answerTestPermission(item.id, 'check')}>Check without running</Button>
+      </div>
+      <p className="mt-1.5 text-[11px] text-fg-3">Wolf Code remembers this for the folder.</p>
+    </div>
+  );
 }
 
 function Step({ item }: { item: Extract<AgentItem, { kind: 'step' }> }) {

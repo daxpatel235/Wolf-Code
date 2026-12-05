@@ -88,6 +88,61 @@ export interface Settings {
   models: Record<string, string>;
   base_urls: Record<string, string>;
   model_dirs?: string[];
+  /** Folder -> whether Debug may run its tests (and with them the project's code). */
+  test_folders?: Record<string, TestChoice>;
+  /** Closing Wolf Code unloads the local models it loaded. */
+  unload_on_exit?: boolean;
+  /** Ask about a model Wolf Code loaded once it sat unused this long; 0 = never. */
+  idle_minutes?: number;
+}
+
+/** A local model Wolf Code loaded that is still in memory but unused. */
+export interface IdleModel {
+  id: string;
+  provider: string;
+  model: string;
+  idleMinutes: number;
+}
+
+/** A local model being loaded into memory. */
+export interface ModelLoad {
+  provider: string;
+  model: string;
+  seconds: number;
+  /** Size of the model file; null if unknown. */
+  sizeBytes: number | null;
+  /** Share of the model file read so far (0..1); null where it can't be measured. */
+  progress: number | null;
+}
+
+/** The last load that finished (reported for a few seconds). */
+export interface ModelLoadDone {
+  provider: string;
+  model: string;
+  seconds: number;
+  ok: boolean;
+  error: string;
+  sizeBytes: number | null;
+  /** How much of the model sits in GPU memory; the rest runs from RAM, slower. */
+  gpuPercent: number | null;
+  /** Seconds since it finished. */
+  ago: number;
+}
+
+export interface ModelLoadStatus {
+  loading: ModelLoad[];
+  last: ModelLoadDone | null;
+}
+
+/** 'run': Debug runs the folder's tests; 'check': fixes are only checked, nothing is run. */
+export type TestChoice = 'run' | 'check';
+
+export interface TestPermission {
+  /** The folder whose tests Debug would run ('' for scattered files). */
+  folder: string;
+  hasTests: boolean;
+  /** '' = not asked yet. */
+  choice: TestChoice | '';
 }
 
 export interface ProviderInfo {

@@ -64,8 +64,11 @@ def _describe(broken, after):
 
 class DebugAgent:
     def __init__(self, ai, client, model, detect_language, temperature=0.2, checks=None, progress=None,
-                 max_rounds=3, max_repairs_per_round=8, max_test_runs=80, cancel_event=None):
+                 max_rounds=3, max_repairs_per_round=8, max_test_runs=80, cancel_event=None, test_choice="run"):
         self.ai, self.client, self.model = ai, client, model
+        # "run": the user allowed running this folder's code (its tests, its .venv Python, the fixes);
+        # "check": they chose not to; "": not asked yet. Anything but "run" runs nothing.
+        self.test_choice = test_choice
         self.detect_language = detect_language
         self.temperature, self.checks = temperature, checks
         self.progress = progress
@@ -127,6 +130,17 @@ class DebugAgent:
                 self.sandbox.close()
 
     def _start_tests(self):
+        if self.test_choice != "run":
+            # Checked before find_test_runner(), which already starts the project's own Python.
+            if verify.has_python_tests(self.root):
+                why = ("you chose to check this folder without running its code" if self.test_choice == "check"
+                       else "running this folder's code hasn't been allowed")
+                self._step(f"Tests not run: {why}.", "info",
+                           "Fixes are checked for syntax errors and undefined names only. "
+                           "Change this in Settings → Analysis.")
+            else:
+                self._step("No tests found: fixes are checked for syntax errors and undefined names only.", "info")
+            return
         runner = verify.find_test_runner(self.root) if self.root else None
         if not runner:
             self._step("No tests found: fixes are checked for syntax errors and undefined names only.", "info")

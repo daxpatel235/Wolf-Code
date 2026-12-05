@@ -86,6 +86,28 @@ def test_demo_session_renders_without_errors(server, browser):
     assert "Resource leak" in dom and "ZeroDivisionError" in dom
 
 
+def test_debug_asks_before_running_a_projects_tests(server, browser):
+    dom = render(browser, f"{server}/index.html?mock=demo&show=permission")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert "Run this project's tests?" in dom or "Run this project&#39;s tests?" in dom
+    assert "Run tests" in dom and "Check without running" in dom
+    assert "Proposed fix" not in dom  # no debug result (and no diff) before the answer
+
+
+def test_idle_local_model_notice(server, browser):
+    dom = render(browser, f"{server}/index.html?mock=demo&show=idle")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert "A local model is idle" in dom and "qwen2.5-coder:7b (unused for 12 min)" in dom
+    assert "Unload" in dom and "Keep loaded" in dom
+
+
+def test_model_loading_progress_is_shown(server, browser):
+    dom = render(browser, f"{server}/index.html?mock=demo&show=loading")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert 'data-model-loading="qwen2.5-coder:7b"' in dom and "Loading qwen2.5-coder:7b" in dom
+    assert "42%" in dom and "Reading the model into memory: 2.0 GB of 4.7 GB" in dom
+
+
 def test_settings_show_providers_and_hardware(server, browser):
     dom = render(browser, f"{server}/index.html?mock=demo&show=settings-models")
     assert body_attr(dom, "ui-errors") is None, body_attr(dom, "ui-error-text")

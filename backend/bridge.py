@@ -10,7 +10,8 @@ import urllib.request
 
 import webview
 
-from . import git_tools, hardware, local_models, model_profile, providers
+from . import git_tools, hardware, local_models, model_profile, providers, verify
+from .model_sessions import ModelSessions
 from .agent import Cancelled, DebugAgent
 from .ai_service import AIService, _error_text
 from .config import Settings
@@ -56,6 +57,7 @@ class ApiBridge:
         self._applied = {}    # path key -> {"path", "pre_text"}: files changed this session (for git commit)
         self._runs = {}       # debug agent runs: id -> {"agent", "done", "result", "error", "cancel"}
         self._profiles = {}   # (provider, model, context override, concurrency) -> (time, model profile)
+        self._sessions = ModelSessions()  # local models this app loaded: unloaded on exit / when idle
 
     def get_version(self):
         return __version__
@@ -137,6 +139,8 @@ class ApiBridge:
             client.parallel = profile["parallel"]
             if hasattr(client, "ctx_limit"):
                 client.ctx_limit = profile["context"]
+        if client is not None and hasattr(client, "loads"):
+            client.loads = self._sessions.loads
         return client
 
     def _profile(self, pid, model):
@@ -174,6 +178,47 @@ class ApiBridge:
                 self._window.destroy()
         finally:
             sys.exit(0)
+
+    # ==========================
+    # Local models this app loaded
+    # ==========================
+
+    def _model_use(self):
+        """Wraps work sent to the active model, so the app knows which local models it loaded."""
+        pid = self._settings.provider()
+        return self._sessions.use(pid, self._settings.base_url_for(pid), self._settings.model())
+
+    def model_load_status(self):
+        """Local models loading now (with progress where it can be measured) and the last load that
+        finished (polled by the UI)."""
+        try:
+            return self._sessions.loads.status()
+        except Exception:
+            log.exception("model load status")
+            return {"loading": [], "last": None}
+
+    def idle_models(self):
+        """Local models this app loaded that sit unused in memory (polled by the UI)."""
+        minutes = int(self._settings.get("idle_minutes") or 0)
+        return self._sessions.idle(minutes) if minutes else []
+
+    def unload_models(self, ids):
+        unloaded = self._sessions.unload(ids)
+        return {"success": bool(unloaded), "unloaded": unloaded,
+                "error": "" if unloaded else "The model server didn't unload it"}
+
+    def keep_models(self, ids):
+        self._sessions.keep(ids)
+        return True
+
+    def shutdown(self):
+        """Called by main.py when the window has closed."""
+        if not self._settings.get("unload_on_exit"):
+            return {"unloaded": [], "stopped": []}
+        done = self._sessions.shutdown()
+        if done["unloaded"] or done["stopped"]:
+            log.info("On exit: unloaded %s, stopped %s", done["unloaded"] or "nothing", done["stopped"] or "nothing")
+        return done
 
     # ==========================
     # Window (custom title bar)
@@ -405,10 +450,11 @@ class ApiBridge:
                 client = self._client()
             except Exception as e:
                 return {"success": False, "error": f"Could not start the AI client: {_error_text(e)}"}
-            result = self._ai.analyze_code(
-                client, self._settings.model(), code, name, language,
-                temperature=s["temperature"], checks=s["checks"],
-            )
+            with self._model_use():
+                result = self._ai.analyze_code(
+                    client, self._settings.model(), code, name, language,
+                    temperature=s["temperature"], checks=s["checks"],
+                )
             if not result["success"]:
                 return result
             if not result.get("warnings"):  # don't cache partial results
@@ -458,6 +504,22 @@ class ApiBridge:
         folders = {os.path.dirname(os.path.abspath(p)) for p in paths}
         return folders.pop() if len(folders) == 1 else None
 
+    def test_permission(self, paths, root=None):
+        """The folder whose tests Debug would run for these files, whether it has tests, and the
+        user's answer for it ('run', 'check' or '' = ask). Only looks at file names: runs nothing."""
+        paths = [p for p in paths or [] if os.path.isfile(p)]
+        project = self._project_root(paths, root) if paths else None
+        return {"folder": project or "", "hasTests": verify.has_python_tests(project),
+                "choice": self._settings.test_choice(project)}
+
+    def set_test_permission(self, folder, choice):
+        """Remembers whether Debug may run this folder's tests ('run' / 'check'; '' asks again)."""
+        try:
+            self._settings.set_test_choice(folder, choice)
+            return {"success": True, "settings": self._settings.public()}
+        except (ValueError, OSError) as e:
+            return {"success": False, "error": str(e)}
+
     def start_debug_run(self, paths, root=None):
         """Starts the debug agent on these files in the background. Poll debug_run_status()."""
         paths = [p for p in paths or [] if os.path.isfile(p)]
@@ -472,15 +534,17 @@ class ApiBridge:
         s = self._settings.snapshot()
         run_id = os.urandom(6).hex()
         run = {"agent": None, "done": False, "result": None, "error": "", "cancel": threading.Event()}
+        project = self._project_root(paths, root)
         agent = DebugAgent(self._ai, client, self._settings.model(), self._file_manager._detect_language,
-                           temperature=s["temperature"], checks=s["checks"], cancel_event=run["cancel"])
+                           temperature=s["temperature"], checks=s["checks"], cancel_event=run["cancel"],
+                           test_choice=self._settings.test_choice(project))
         run["agent"] = agent
         self._runs[run_id] = run
-        project = self._project_root(paths, root)
 
         def work():
             try:
-                result = agent.run(project, paths, read=self._file_manager.read_file_content)
+                with self._model_use():
+                    result = agent.run(project, paths, read=self._file_manager.read_file_content)
                 with self._lock:
                     for path, f in result["files"].items():
                         if f.get("success"):
@@ -682,8 +746,9 @@ class ApiBridge:
             client = self._client()
         except Exception as e:
             return {"success": False, "error": f"Could not start the AI client: {_error_text(e)}"}
-        return self._ai.ask(client, self._settings.model(), question, os.path.basename(file_path),
-                            language, code, result, history=history)
+        with self._model_use():
+            return self._ai.ask(client, self._settings.model(), question, os.path.basename(file_path),
+                                language, code, result, history=history)
 
     # ==========================
     # Report

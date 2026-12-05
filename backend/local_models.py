@@ -588,6 +588,56 @@ def _port_open(port, timeout=0.5):
         return False
 
 
+# Servers this app started ("ollama" -> its process, "lmstudio" -> True), so closing the app can stop
+# them again. A server that was already running belongs to the user and is never stopped.
+_started = {}
+
+# Windows: the server gets a console of its own with no window (CREATE_NO_WINDOW) and its own process
+# group. Not DETACHED_PROCESS: a detached server has no console at all, so every console program it
+# starts (Ollama starts a runner for each model load and GPU check) would open a new visible console
+# window, flashing up and closing again. With a hidden console, the runners inherit it and stay hidden.
+SERVER_FLAGS = (0x00000200 | _NO_WINDOW) if sys.platform == "win32" else 0  # NEW_PROCESS_GROUP | NO_WINDOW
+
+
+def _end_process_tree(proc, timeout=10):
+    """Stops a server and the runners it started (a runner left behind would keep its model in memory)."""
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=timeout,
+                       creationflags=_NO_WINDOW)
+    else:
+        import signal
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)  # start_new_session: the server leads its own group
+        except (ProcessLookupError, PermissionError):
+            proc.terminate()
+    try:
+        proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=timeout)
+
+
+def started_runtimes():
+    return list(_started)
+
+
+def stop_runtime(name):
+    """Stops a server this app started. True if it was stopped."""
+    started = _started.pop(name, None)
+    try:
+        if name == "ollama" and started is not None:
+            if started.poll() is None:
+                _end_process_tree(started)
+            return True
+        if name == "lmstudio" and started:
+            exe = lms_cli()
+            return bool(exe) and subprocess.run([exe, "server", "stop"], capture_output=True, timeout=30,
+                                                creationflags=_NO_WINDOW).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return False
+
+
 def start_runtime(name, wait=20):
     """Starts Ollama or LM Studio's server in the background and waits until it answers."""
     if name == "ollama":
@@ -595,19 +645,21 @@ def start_runtime(name, wait=20):
         if not exe:
             return {"success": False, "error": "Ollama is not installed."}
         if not _port_open(port):
-            flags = (0x00000008 | 0x00000200 | _NO_WINDOW) if sys.platform == "win32" else 0  # DETACHED, NEW_GROUP
-            subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, creationflags=flags, close_fds=True,
-                             start_new_session=sys.platform != "win32")
+            _started["ollama"] = subprocess.Popen(
+                [exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=SERVER_FLAGS, close_fds=True, start_new_session=sys.platform != "win32")
     elif name == "lmstudio":
         exe, port = lms_cli(), 1234
         if not exe:
             return {"success": False, "error": "LM Studio's command line tool (lms) wasn't found. "
                                                "Open LM Studio and start the server from the Developer tab."}
+        was_running = _port_open(port)
         try:
             subprocess.run([exe, "server", "start"], capture_output=True, timeout=60, creationflags=_NO_WINDOW)
         except (OSError, subprocess.SubprocessError) as e:
             return {"success": False, "error": f"Could not start LM Studio's server: {e}"}
+        if not was_running:
+            _started["lmstudio"] = True
     else:
         return {"success": False, "error": f"Unknown runtime: {name}"}
     end = time.monotonic() + wait

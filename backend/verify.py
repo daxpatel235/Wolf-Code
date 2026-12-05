@@ -101,6 +101,11 @@ def _has_python_tests(root, depth=3):
     return False
 
 
+def has_python_tests(root):
+    """Whether the folder has test files. Only looks at file names: runs nothing."""
+    return bool(root) and os.path.isdir(root) and _has_python_tests(root)
+
+
 def find_test_runner(root):
     """{"kind": "pytest", "python": path} if the project has pytest tests we can run, else None."""
     if not root or not os.path.isdir(root) or not _has_python_tests(root):

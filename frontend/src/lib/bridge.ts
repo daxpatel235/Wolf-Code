@@ -2,7 +2,7 @@
 // tests/test_frontend_contract.py checks that every call('name') here exists in the bridge.
 import type {
   AnalysisResult, ChatTurn, DebugRunStatus, Entry, FileInfo, GitInfo, Hardware, HardwareLive, LocalScan, ModelProfile,
-  ProviderInfo, Settings, Status, Workspace,
+  IdleModel, ModelLoadStatus, ProviderInfo, Settings, Status, TestChoice, TestPermission, Workspace,
 } from './types';
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -86,6 +86,13 @@ export const bridge = {
   filesFromPaths: (paths: string[]) => call<FileInfo[]>('files_from_paths', paths),
 
   analyze: (path: string, language = 'auto') => call<AnalysisResult>('start_analysis', path, language),
+  idleModels: () => call<IdleModel[]>('idle_models'),
+  modelLoadStatus: () => call<ModelLoadStatus>('model_load_status'),
+  unloadModels: (ids: string[]) => call<Ok<{ unloaded: string[] }>>('unload_models', ids),
+  keepModels: (ids: string[]) => call<boolean>('keep_models', ids),
+  testPermission: (paths: string[], root?: string) => call<TestPermission>('test_permission', paths, root ?? null),
+  setTestPermission: (folder: string, choice: TestChoice | '') =>
+    call<Ok<{ settings: Settings }>>('set_test_permission', folder, choice),
   startDebugRun: (paths: string[], root?: string) => call<Ok<{ runId: string; root: string }>>('start_debug_run', paths, root ?? null),
   debugRunStatus: (runId: string) => call<DebugRunStatus>('debug_run_status', runId),
   cancelDebugRun: (runId: string) => call<boolean>('cancel_debug_run', runId),

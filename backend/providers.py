@@ -208,12 +208,14 @@ class OllamaClient(ChatClient):
     """
     MIN_CTX = 4096
     UNKNOWN_CTX = 8192
+    KEEP_ALIVE = "15m"
 
     def __init__(self, base_url):
         root = re.sub(r"/v1/?$", "", (base_url or "http://127.0.0.1:11434").rstrip("/"))
         self.root = root.replace("//localhost", "//127.0.0.1")  # localhost tries IPv6 first: ~1 s per call on Windows
         self._trained_ctx = {}
         self.ctx_limit = None  # set from the model profile
+        self.loads = None  # a model_loading.LoadTracker, set by the bridge, so the UI can show loads
 
     def _post(self, path, body, timeout):
         import requests
@@ -258,13 +260,26 @@ class OllamaClient(ChatClient):
             limit = min(limit, self.ctx_limit)
         return max(min(ctx, limit), min(self.MIN_CTX, limit)), prompt_tokens
 
+    def _load(self, model, num_ctx):
+        """Loads the model for this context window first, if Ollama doesn't have it loaded that way:
+        a request without a prompt makes Ollama load the model with these settings and return (when
+        it's already loaded, at once). The chat request then reuses that load, and the UI can show
+        the load on its own, with its progress, instead of a long silent first request."""
+        body = {"model": model, "keep_alive": self.KEEP_ALIVE, "options": {"num_ctx": num_ctx}}
+        if self.loads is None:
+            self._post("/api/generate", body, timeout=900)
+            return
+        with self.loads.track("ollama", self.root, model):
+            self._post("/api/generate", body, timeout=900)
+
     def complete(self, model, system, messages, max_tokens=16000, temperature=None, json_mode=False):
         chars = len(system) + sum(len(m.get("content", "")) for m in messages)
         num_ctx, prompt_tokens = self.context_for(model, chars, max_tokens)
         options = {"num_ctx": num_ctx, "num_predict": max(256, min(max_tokens, num_ctx - prompt_tokens))}
         if temperature is not None:
             options["temperature"] = temperature
-        body = {"model": model, "stream": False, "keep_alive": "15m", "options": options,
+        self._load(model, num_ctx)
+        body = {"model": model, "stream": False, "keep_alive": self.KEEP_ALIVE, "options": options,
                 "messages": [{"role": "system", "content": system}, *messages]}
         if json_mode:
             body["format"] = "json"

@@ -21,6 +21,8 @@ main.py                    starts the window (pywebview) and loads Web/index.htm
        ├─ local_models.py  finds models already on the computer (Ollama, LM Studio, GGUF files, …)
        ├─ model_profile.py context size, chunk size and parallel requests for the model + machine
        ├─ hardware.py      GPU / Apple silicon / CPU detection, live usage, model recommendations
+       ├─ model_sessions.py local models this app loaded: unloaded on exit, offered for unloading when idle
+       ├─ model_loading.py shows a model loading: progress from the runner's read bytes, then GPU/RAM split
        ├─ verify.py        checks a proposed fix (syntax, tests) before the user sees it
        ├─ units.py         splits Python into functions so one function is rewritten at a time
        ├─ diffing.py       turns (original, fixed) into hunks and applies the accepted ones
@@ -45,6 +47,8 @@ API keys stay in the backend (`config.py`) and are never sent to the UI.
   environment. The copy protects the user's files only: `Sandbox.write()` replaces symlinks inside the
   copy before writing, so a fix can never write through a link into a real file. Keep it that way, and
   keep tests out of anything that runs without the user clicking Debug.
+- **Asked per folder.** A project's tests (and its `.venv` Python) run only in folders where the user
+  answered **Run tests** (`Settings.test_choice()`); otherwise `DebugAgent` stops before `find_test_runner`.
 - `WOLF_DEBUG_PORT` exposes the page, and with it the bridge, to local DevTools: development only.
 
 ### What differs per platform
@@ -58,6 +62,11 @@ The Python backend and the UI are the same on every OS. Only the window shell an
 | Installers | `x64-setup.exe` (Inno Setup, per user), `.msi` (WiX, per machine) | `.dmg` per architecture, ad-hoc signed | `.deb`, `.rpm` (fpm), `.AppImage` |
 | App data | `%APPDATA%\WolfCode` | `~/.config/WolfCode` | `~/.config/WolfCode` |
 | GPU detection | NVML, registry/WMI for AMD/Intel | Apple silicon via `sysctl` / `ioreg` | NVML, sysfs for AMD |
+| Model load progress | runner's read bytes (`GetProcessIoCounters`) | elapsed time only | runner's read bytes (`/proc/<pid>/io`) |
+
+On Windows, every program Wolf Code starts must pass `CREATE_NO_WINDOW`, or the user sees a console
+window flash up. Background servers use `local_models.SERVER_FLAGS`, never `DETACHED_PROCESS`: a
+server without a console makes each console program it starts (Ollama's runners) open a visible one.
 
 On Linux, `main.py` turns off the Chromium sandbox only when AppArmor blocks unprivileged user
 namespaces (Ubuntu 24.04+), which would otherwise leave the window blank.
@@ -127,6 +136,8 @@ After changing the UI, run `npm run build` again before `python main.py`: the ap
 - `test_pipeline.py`: function units, static checks, sandboxed test runs
 - `test_backend.py`: bridge, settings, backups, diffs, git, sandboxed test runs
 - `test_local_models.py`, `test_model_profile.py`: model discovery, context sizing, hardware summaries, recommendations
+- `test_model_sessions.py`, `test_model_loading.py`: unloading models on exit and when idle, load progress,
+  and model servers that start without console windows and stop with all their processes
 - `test_frontend_contract.py`: static checks that the UI (`frontend/src`) and the Python bridge agree
 - `test_frontend_smoke.py`: renders the built UI in headless Chrome/Edge (skipped if neither is installed)
 - `test_window_chrome.py`: the Windows title bar (Windows only)

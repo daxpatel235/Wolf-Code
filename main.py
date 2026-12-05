@@ -161,6 +161,11 @@ class WolfCodeApp:
 
         webview.start(self.bind_events, self.window, gui=GUI_BY_PLATFORM.get(sys.platform), debug=False,
                       icon=window_icon())
+        # The window is closed: let go of the local models this session loaded.
+        try:
+            self.api.shutdown()
+        except Exception:
+            log.exception("Unloading models on exit failed")
 
 
 def self_test(report_path=None, check_gui=True):

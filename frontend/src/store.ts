@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import { bridge } from './lib/bridge';
 import type {
-  AnalysisResult, ChatTurn, DebugRunStatus, Entry, FileInfo, GitInfo, Hardware, LocalModel, LocalScan, ProviderInfo,
-  Settings, Status, Theme,
+  AnalysisResult, ChatTurn, DebugRunStatus, Entry, FileInfo, GitInfo, Hardware, IdleModel, LocalModel, LocalScan,
+  ModelLoadStatus, ProviderInfo, Settings, Status, TestChoice, Theme,
 } from './lib/types';
 import { basename, escapeHtml, plural } from './lib/util';
 
@@ -23,7 +23,9 @@ export type AgentItem =
   | { id: number; kind: 'assistant'; text: string }
   | { id: number; kind: 'step'; status: 'running' | 'done' | 'error' | 'info'; title: string; detail?: string; path?: string }
   | { id: number; kind: 'fix'; path: string }
-  | { id: number; kind: 'thinking' };
+  | { id: number; kind: 'thinking' }
+  /** "Run this project's tests?" asked before the first Debug in a folder with tests. */
+  | { id: number; kind: 'permission'; folder: string; answer?: TestChoice };
 
 export interface LogLine { time: string; text: string; level: 'info' | 'success' | 'warning' | 'error' }
 export interface Toast { id: number; text: string; kind: 'info' | 'success' | 'warning' | 'error' }
@@ -64,6 +66,10 @@ interface State {
 
   log: LogLine[];
   toasts: Toast[];
+  /** Local models Wolf Code loaded that sit unused in memory: the user is asked to unload them. */
+  idleModels: IdleModel[];
+  /** Local models loading into memory now, and the load that just finished. */
+  modelLoad: ModelLoadStatus;
 
   sidebar: boolean;
   panel: boolean;
@@ -109,6 +115,8 @@ export const useStore = create<State>(() => ({
 
   log: [],
   toasts: [],
+  idleModels: [],
+  modelLoad: { loading: [], last: null },
 
   sidebar: true,
   panel: true,
@@ -190,7 +198,62 @@ export async function boot() {
     if (last) await loadWorkspace(last);
   } catch { /* ignore */ }
   if (new URLSearchParams(location.search).get('mock') === 'demo') await runDemo();
+  void checkIdleModels();
+  setInterval(() => void checkIdleModels(), 60_000);
+  void watchModelLoads();
   document.body.dataset.booted = '1'; // read by the UI smoke test
+}
+
+// ---------------- local models loading ----------------
+
+let lastLoadLogged = 0;
+
+/** Polls the backend for model loads: often while work runs or a load is shown, rarely otherwise. */
+async function watchModelLoads() {
+  const status = await bridge.modelLoadStatus().catch(() => null);
+  if (status) {
+    set({ modelLoad: status });
+    const done = status.last;
+    if (done) {
+      const finishedAt = Date.now() - done.ago * 1000;
+      if (Math.abs(finishedAt - lastLoadLogged) > 1500) {
+        lastLoadLogged = finishedAt;
+        if (done.ok) log(`Loaded ${done.model} in ${done.seconds} s${done.gpuPercent != null ? ` · ${gpuShare(done.gpuPercent)}` : ''}`, 'success');
+        else log(`Couldn't load ${done.model}: ${done.error}`, 'error');
+      }
+    }
+  }
+  const s = get();
+  const busy = !!s.running || s.asking || s.modelLoad.loading.length > 0 || !!s.modelLoad.last;
+  setTimeout(() => void watchModelLoads(), busy ? 500 : 2500);
+}
+
+/** "100% on GPU", or how the model is split between GPU memory and RAM. */
+export function gpuShare(pct: number) {
+  if (pct >= 100) return 'all on GPU';
+  if (pct <= 0) return 'running from RAM (CPU)';
+  return `${pct}% on GPU, the rest in RAM (slower)`;
+}
+
+// ---------------- local models left idle ----------------
+
+/** Asks the backend which local models Wolf Code loaded are sitting unused (never while it works). */
+export async function checkIdleModels() {
+  if (get().running || get().asking) return;
+  const idle = await bridge.idleModels().catch(() => [] as IdleModel[]);
+  set({ idleModels: idle });
+}
+
+export async function unloadIdleModels(ids: string[]) {
+  set((s) => ({ idleModels: s.idleModels.filter((m) => !ids.includes(m.id)) }));
+  const res = await bridge.unloadModels(ids).catch((e: unknown) => ({ success: false, error: String(e), unloaded: [] }));
+  if (res.success) toast(`Unloaded ${(res.unloaded ?? []).join(', ')}: its memory is free again`, 'success');
+  else toast(res.error || 'Could not unload the model', 'error');
+}
+
+export async function keepIdleModels(ids: string[]) {
+  set((s) => ({ idleModels: s.idleModels.filter((m) => !ids.includes(m.id)) }));
+  await bridge.keepModels(ids).catch(() => false);
 }
 
 export async function refreshStatus() {
@@ -427,8 +490,25 @@ export async function debugFiles(paths: string[], prompt?: string) {
     if (!s.status.configured) set({ settingsOpen: 'models' });
     return;
   }
+  if (pendingPermission) {
+    set({ agentPanel: true });
+    return toast('Answer the question in the Agent panel first', 'warning');
+  }
   const model = s.status?.model ?? s.settings?.model ?? '';
   pushAgent({ kind: 'user', text: prompt ?? (paths.length === 1 ? `Debug ${basename(paths[0])}` : `Debug ${plural(paths.length, 'file')}`) });
+  // Running the tests runs the project's code: ask once per folder. The backend enforces the answer.
+  const permission = await bridge.testPermission(paths, get().workspace?.root).catch(() => null);
+  if (permission?.hasTests && !permission.choice && permission.folder) {
+    set({ agentPanel: true });
+    const itemId = pushAgent({ kind: 'permission', folder: permission.folder });
+    const answer = await new Promise<TestChoice | null>((resolve) => { pendingPermission = { itemId, resolve }; });
+    pendingPermission = null;
+    if (!answer) return;  // new session while asking
+    updateAgent(itemId, { answer } as Partial<AgentItem>);
+    const saved = await bridge.setTestPermission(permission.folder, answer).catch(() => null);
+    if (!saved?.success) toast(saved?.error || 'Could not save the answer', 'error');
+    else if (saved.settings) set({ settings: saved.settings });
+  }
   const headId = pushAgent({ kind: 'step', status: 'running', title: `Debugging with ${model}`, detail: 'Review → check → run tests → repair' });
   set({ running: { done: 0, total: paths.length }, agentPanel: true });
   paths.forEach((p) => setAnalysis(p, { status: 'running', error: undefined, result: undefined, selected: [] }));
@@ -507,6 +587,20 @@ export async function debugFiles(paths: string[], prompt?: string) {
   toast(`Done · ${summary.join(' · ')}`, failed ? 'warning' : 'success');
   // A single file with a fix: show the diff right away.
   if (paths.length === 1 && get().analyses[paths[0]]?.result?.hunks.length) openDiff(paths[0]);
+}
+
+let pendingPermission: { itemId: number; resolve: (answer: TestChoice | null) => void } | null = null;
+
+/** The buttons on the "Run this project's tests?" question in the Agent panel. */
+export function answerTestPermission(itemId: number, answer: TestChoice) {
+  if (pendingPermission?.itemId === itemId) pendingPermission.resolve(answer);
+}
+
+/** Settings → Analysis: change or forget the answer for a folder ('' asks again next time). */
+export async function setTestPermission(folder: string, choice: TestChoice | '') {
+  const res = await bridge.setTestPermission(folder, choice);
+  if (res.success && res.settings) set({ settings: res.settings });
+  else toast(res.error || 'Could not save', 'error');
 }
 
 export function stopDebug() {
@@ -620,6 +714,7 @@ export async function askAgent(question: string) {
 }
 
 export function newSession() {
+  pendingPermission?.resolve(null);
   set({ agent: [], chats: {}, analyses: {}, tabs: [{ id: 'welcome', kind: 'welcome' }], activeTab: 'welcome' });
   log('New session started');
 }
@@ -659,7 +754,7 @@ export const toggle = {
 // ---------------- demo (screenshots, ?mock=demo) ----------------
 
 async function runDemo() {
-  // ?mock=demo[&theme=light][&show=settings-models|settings-local|palette|file|welcome|ask]
+  // ?mock=demo[&theme=light][&show=settings-models|settings-local|palette|file|welcome|ask|permission|idle]
   const params = new URLSearchParams(location.search);
   const theme = params.get('theme');
   if (theme === 'light' || theme === 'dark') applyTheme(theme);
@@ -669,7 +764,9 @@ async function runDemo() {
   await toggleDir('C:\\Projects\\shop-api\\src');
   await openFile('C:\\Projects\\shop-api\\orders.py');
   await openFile('C:\\Projects\\shop-api\\app.py');
-  await debugFiles(['C:\\Projects\\shop-api\\app.py']);
+  const debugging = debugFiles(['C:\\Projects\\shop-api\\app.py']);
+  if (show === 'permission') return;  // the run waits for the "Run this project's tests?" answer
+  await debugging;
   if (show === 'file' || show === 'ask') useStore.setState({ activeTab: 'file:C:\\Projects\\shop-api\\app.py' });
   if (show === 'ask') await askAgent('Why is line 6 a bug?');
   if (show.startsWith('settings-')) toggle.settings(show.slice(9) as SettingsSection);

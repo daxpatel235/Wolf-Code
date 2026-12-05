@@ -5,11 +5,11 @@ import {
   RefreshCw, ScanSearch, SlidersHorizontal, Sun, X, Zap,
 } from 'lucide-react';
 import { bridge } from '../lib/bridge';
-import type { LocalModel, ProviderInfo, Recommendation, Theme } from '../lib/types';
+import type { LocalModel, ProviderInfo, Recommendation, TestChoice, Theme } from '../lib/types';
 import { plural } from '../lib/util';
 import {
-  addModelFolder, refreshHardware, refreshLocalModels, refreshProviders, removeModelFolder, saveSettings, setTheme,
-  toast, toggle, useLocalModel, useModel, useStore, type SettingsSection,
+  addModelFolder, refreshHardware, refreshLocalModels, refreshProviders, removeModelFolder, saveSettings, setTestPermission,
+  setTheme, toast, toggle, useLocalModel, useModel, useStore, type SettingsSection,
 } from '../store';
 import { Badge, Button, Spinner, Toggle } from './ui';
 
@@ -224,6 +224,8 @@ function LocalSection() {
         <Button onClick={() => { setLoading(true); void refreshHardware(true).finally(() => setLoading(false)); }} icon={loading ? <Spinner size={11} /> : <RefreshCw size={13} />}>Re-check</Button>
       </div>
 
+      <ModelMemory />
+
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
           <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">Recommended for this PC</span>
@@ -237,6 +239,30 @@ function LocalSection() {
         Local models are free and private but less capable than large cloud models. A good setup: a local model for everyday checks,
         and a cloud model (Claude, GPT, Gemini…) with your own key for hard bugs.
       </p>
+    </div>
+  );
+}
+
+/** Letting go of GPU/RAM: models Wolf Code loaded are unloaded on exit, and idle ones are asked about. */
+function ModelMemory() {
+  const s = useStore((st) => st.settings);
+  if (!s) return null;
+  const set = (changes: Record<string, unknown>) => void saveSettings(changes, false);
+  return (
+    <div className="space-y-4 rounded-lg border border-line px-3 py-3">
+      <Row title="Unload models when Wolf Code closes"
+        desc="Frees the GPU and memory used by the models Wolf Code loaded, and stops an Ollama or LM Studio server that Wolf Code started. Models other apps loaded are left alone.">
+        <Toggle checked={s.unload_on_exit ?? true} onChange={(v) => set({ unload_on_exit: v })} label="Unload models when Wolf Code closes" />
+      </Row>
+      <Row title="Ask about idle models"
+        desc="When a model Wolf Code loaded stays in memory unused, ask whether to unload it.">
+        <select value={s.idle_minutes ?? 10} onChange={(e) => set({ idle_minutes: Number(e.target.value) })}
+          aria-label="Ask about idle models after"
+          className="h-7 w-40 rounded-md border border-line-2 bg-bg-3 px-2 text-[12.5px] outline-none focus:border-accent">
+          {[5, 10, 30, 60].map((m) => <option key={m} value={m}>After {m} minutes</option>)}
+          <option value={0}>Never</option>
+        </select>
+      </Row>
     </div>
   );
 }
@@ -454,6 +480,39 @@ function AnalysisSection() {
       <Row title="Analyze only, never write" desc="Fixes are shown for review but can't be applied to your files.">
         <Toggle checked={s.analyze_only} onChange={(v) => set({ analyze_only: v })} label="Analyze only" />
       </Row>
+      <TestFolders folders={s.test_folders ?? {}} />
+    </div>
+  );
+}
+
+function TestFolders({ folders }: { folders: Record<string, TestChoice> }) {
+  const entries = Object.entries(folders).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <div className="border-b border-line pb-4 last:border-0">
+      <div className="text-[13px] font-medium">Running project tests</div>
+      <div className="text-[12px] text-fg-3">
+        Running a project's tests runs its code and the model's fixes on this computer. Wolf Code asks the first time you
+        debug a folder with tests; your answers are listed here.
+      </div>
+      {entries.length === 0 ? (
+        <div className="mt-2 text-[12px] text-fg-3">No folders yet.</div>
+      ) : (
+        <div className="mt-2 space-y-1">
+          {entries.map(([folder, choice]) => (
+            <div key={folder} className="flex items-center gap-2 rounded-md border border-line px-2.5 py-1.5">
+              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]" title={folder}>{folder}</span>
+              <select value={choice} onChange={(e) => void setTestPermission(folder, e.target.value as TestChoice)}
+                aria-label={`Tests in ${folder}`}
+                className="h-6 rounded-md border border-line-2 bg-bg-3 px-1.5 text-[12px] outline-none focus:border-accent">
+                <option value="run">Run tests</option>
+                <option value="check">Check without running</option>
+              </select>
+              <button className="text-[12px] text-accent hover:underline" onClick={() => void setTestPermission(folder, '')}
+                title="Ask again the next time this folder is debugged">Forget</button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

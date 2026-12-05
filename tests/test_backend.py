@@ -305,6 +305,66 @@ def test_debug_run_in_background_then_accept(appdata):
         assert f.read() == "x = 2\nprint(x)\n"
 
 
+def test_project_tests_run_only_where_the_user_allowed_it(appdata):
+    import time
+    from backend.config import Settings
+    folder = os.path.join(appdata, "proj")
+    os.makedirs(folder)
+    path = os.path.join(folder, "a.py")
+    with open(path, "w", newline="") as f:
+        f.write("x = 1\nprint(x)\n")
+    with open(os.path.join(folder, "test_a.py"), "w") as f:
+        f.write("import a\n")
+    bridge = _make_bridge()
+
+    # Not asked yet: the UI must ask, and the backend runs nothing meanwhile.
+    assert bridge.test_permission([path], folder) == {"folder": folder, "hasTests": True, "choice": ""}
+    started = bridge.start_debug_run([path], folder)
+    for _ in range(200):
+        status = bridge.debug_run_status(started["runId"])
+        if status["done"]:
+            break
+        time.sleep(0.05)
+    assert any(s["title"] == "Tests not run: running this folder's code hasn't been allowed." for s in status["steps"])
+
+    # The answer is kept per folder, in the settings file, and can be forgotten.
+    saved = bridge.set_test_permission(folder, "check")
+    assert saved["success"] and list(saved["settings"]["test_folders"].values()) == ["check"]
+    assert bridge.test_permission([path], folder)["choice"] == "check"
+    assert Settings(os.path.join(appdata, "WolfCode", "settings.json")).test_choice(folder) == "check"
+    assert bridge.set_test_permission(folder, "run")["success"]
+    assert bridge.test_permission([path], folder)["choice"] == "run"
+    assert bridge.set_test_permission(folder, "")["success"]
+    assert bridge.test_permission([path], folder)["choice"] == ""
+    assert not bridge.set_test_permission(folder, "always")["success"]
+
+    # A folder without tests needs no answer.
+    plain = os.path.join(appdata, "plain")
+    os.makedirs(plain)
+    other = os.path.join(plain, "b.py")
+    with open(other, "w") as f:
+        f.write("y = 1\n")
+    assert bridge.test_permission([other], plain) == {"folder": plain, "hasTests": False, "choice": ""}
+
+
+def test_model_memory_settings(appdata):
+    bridge = _make_bridge()
+    s = bridge.get_settings()
+    assert s["unload_on_exit"] is True and s["idle_minutes"] == 10  # on by default
+    assert not bridge.save_settings({"idle_minutes": 7})["success"]  # only the offered choices
+    assert bridge.save_settings({"idle_minutes": 0, "unload_on_exit": False})["success"]
+
+    calls = []
+    bridge._sessions.idle = lambda minutes: calls.append(("idle", minutes)) or []
+    bridge._sessions.shutdown = lambda: calls.append(("shutdown",)) or {"unloaded": [], "stopped": []}
+    assert bridge.idle_models() == [] and bridge.shutdown() == {"unloaded": [], "stopped": []}
+    assert calls == []  # "Never" asks nothing; unloading on exit switched off
+    bridge.save_settings({"idle_minutes": 30, "unload_on_exit": True})
+    bridge.idle_models()
+    bridge.shutdown()
+    assert calls == [("idle", 30), ("shutdown",)]
+
+
 def test_debug_run_root_is_never_a_scattered_parent(tmp_path):
     from backend.bridge import ApiBridge
     a, b = tmp_path / "one" / "a.py", tmp_path / "two" / "b.py"

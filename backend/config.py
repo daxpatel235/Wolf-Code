@@ -32,7 +32,14 @@ DEFAULTS = {
     "theme": "system",
     "model_dirs": [],  # extra folders searched for local models
     "context_tokens": 0,  # 0 = automatic (from the model and the GPU memory); else a fixed window
+    # Folder -> "run" | "check": the user's answer to "run this project's tests?". Debug runs the
+    # project's code (pytest, its .venv Python, model-written fixes) only where the answer is "run".
+    "test_folders": {},
+    "unload_on_exit": True,  # closing Wolf Code unloads the local models it loaded
+    "idle_minutes": 10,      # ask about a model Wolf Code loaded that sat unused this long (0 = never)
 }
+TEST_CHOICES = ("run", "check")
+IDLE_CHOICES = (0, 5, 10, 30, 60)
 MAX_CONCURRENCY = 16
 
 
@@ -83,6 +90,9 @@ class Settings:
                 data["checks"].update({k: bool(v) for k, v in value.items() if k in CHECK_CATEGORIES})
             elif key in ("keys", "models", "base_urls") and isinstance(value, dict):
                 data[key].update({k: str(v) for k, v in value.items() if k in PROVIDERS and v})
+            elif key == "test_folders":
+                data[key] = ({str(k): v for k, v in value.items() if v in TEST_CHOICES}
+                             if isinstance(value, dict) else {})
             elif key == "model_dirs":
                 data[key] = [str(d) for d in value if isinstance(d, str) and d] if isinstance(value, list) else []
             elif key in DEFAULTS:
@@ -119,6 +129,30 @@ class Settings:
 
     def is_configured(self, provider_id):
         return is_local(provider_id) or bool(self.key_for(provider_id)[0])
+
+    # ---- running a project's tests ----
+
+    @staticmethod
+    def _folder_key(folder):
+        return os.path.normcase(os.path.abspath(folder))
+
+    def test_choice(self, folder):
+        """'run' or 'check' as the user answered for this folder, '' if they haven't been asked."""
+        if not folder:
+            return ""
+        return self.get("test_folders").get(self._folder_key(folder), "")
+
+    def set_test_choice(self, folder, choice):
+        """Remembers the answer for a folder; '' forgets it (the user is asked again)."""
+        if not folder or choice not in TEST_CHOICES + ("",):
+            raise ValueError("Choose 'run' or 'check' for a folder")
+        with self._lock:
+            folders = self._data["test_folders"]
+            if choice:
+                folders[self._folder_key(folder)] = choice
+            else:
+                folders.pop(self._folder_key(folder), None)
+            atomic_write_json(self.path, self._data)
 
     # ---- active provider (what analysis and chat use) ----
 
@@ -192,9 +226,14 @@ class Settings:
             if "context_tokens" in changes:
                 tokens = int(changes["context_tokens"] or 0)
                 data["context_tokens"] = 0 if tokens <= 0 else min(2_097_152, max(2048, tokens))
-            for flag in ("analyze_only", "skip_unchanged"):
+            for flag in ("analyze_only", "skip_unchanged", "unload_on_exit"):
                 if flag in changes:
                     data[flag] = bool(changes[flag])
+            if "idle_minutes" in changes:
+                minutes = int(changes["idle_minutes"] or 0)
+                if minutes not in IDLE_CHOICES:
+                    raise ValueError(f"idle_minutes must be one of {IDLE_CHOICES}")
+                data["idle_minutes"] = minutes
             if isinstance(changes.get("model_dirs"), list):
                 dirs = []
                 for d in changes["model_dirs"]:

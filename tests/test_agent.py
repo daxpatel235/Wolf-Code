@@ -90,6 +90,25 @@ def project(tmp_path):
     return tmp_path
 
 
+@pytest.mark.parametrize("choice, reason", [("check", "you chose to check this folder without running its code"),
+                                            ("", "running this folder's code hasn't been allowed")])
+def test_agent_runs_no_project_code_unless_allowed(tmp_path, monkeypatch, choice, reason):
+    """Running the tests runs the project's code (and its .venv Python): only with the user's 'run'."""
+    (tmp_path / "stats.py").write_text(STATS)
+    (tmp_path / "test_stats.py").write_text(TESTS)
+
+    def never(*args, **kwargs):
+        raise AssertionError("the project's code must not run")
+    for name in ("find_test_runner", "run_tests", "Sandbox"):
+        monkeypatch.setattr(verify, name, never)
+    agent = DebugAgent(FakeAI(), client=object(), model="m", detect_language=lambda n: "Python", test_choice=choice)
+    path = str(tmp_path / "stats.py")
+    result = agent.run(str(tmp_path), [path], read=lambda p: open(p, encoding="utf-8").read())
+    assert result["files"][path]["success"]
+    assert any(s["title"] == f"Tests not run: {reason}." and "Settings → Analysis" in s["detail"] for s in agent.steps)
+    assert (tmp_path / "stats.py").read_text() == STATS
+
+
 def test_agent_keeps_good_changes_drops_bad_ones_and_repairs_tests(project):
     ai = FakeAI()
     steps = []
