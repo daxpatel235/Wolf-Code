@@ -1,5 +1,5 @@
-import { Bug, Command, Cpu, FilePlus, FolderOpen, KeyRound } from 'lucide-react';
-import { addFiles, debugActive, openWorkspace, toggle, useStore } from '../store';
+import { Bug, Command, Cpu, Download, FilePlus, FolderOpen, KeyRound } from 'lucide-react';
+import { addFiles, debugActive, openSetup, openWorkspace, toggle, useStore } from '../store';
 import { mod } from '../lib/util';
 import { Logo } from './Logo';
 
@@ -12,8 +12,11 @@ export function Welcome() {
     { icon: Bug, label: 'Debug active file or queue', keys: `${mod} ↵`, run: debugActive },
     { icon: KeyRound, label: 'Add an API key', keys: `${mod} ,`, run: () => toggle.settings('models') },
     { icon: Cpu, label: 'Local models for this PC', keys: '', run: () => toggle.settings('local') },
+    { icon: Download, label: 'Set up local AI', keys: '', run: openSetup },
     { icon: Command, label: 'All commands', keys: `${mod} K`, run: () => toggle.palette(true) },
   ];
+  // Using a local model that isn't there yet (no Ollama, not running): setup fixes it, not Settings.
+  const fixStatus = status?.local && status.provider === 'ollama' ? openSetup : () => toggle.settings('models');
   return (
     <div className="flex h-full items-center justify-center overflow-auto">
       <div className="flex w-full max-w-[560px] flex-col items-center px-8 py-10">
@@ -23,7 +26,7 @@ export function Welcome() {
           Open a project, and the agent finds bugs and proposes fixes you review side by side. Nothing is written until you accept.
         </p>
         {status && !status.ready && (
-          <button onClick={() => toggle.settings('models')} className="mt-4 rounded-md border border-amber/40 bg-amber-soft px-3 py-1.5 text-[12.5px] text-amber hover:border-amber">
+          <button onClick={() => void fixStatus()} className="mt-4 rounded-md border border-amber/40 bg-amber-soft px-3 py-1.5 text-[12.5px] text-amber hover:border-amber">
             {status.message} →
           </button>
         )}

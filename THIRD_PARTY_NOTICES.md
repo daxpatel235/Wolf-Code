@@ -12,6 +12,7 @@ its own license:
 | OpenAI Python SDK | OpenAI-compatible providers, local servers | Apache-2.0 |
 | requests | HTTP | Apache-2.0 |
 | pyflakes | checking proposed fixes | MIT |
+| python-zstandard | unpacking Ollama's Linux download during setup | BSD-3-Clause |
 | PyQt6, PyQt6-WebEngine (Linux packages only) | Linux window | GPL-3.0 |
 | Qt 6 (Linux packages only, via PyQt6) | Linux window | LGPL-3.0 |
 | QtPy (Linux packages only) | Qt binding layer | MIT |

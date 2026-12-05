@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Setup
+- **First-launch setup.** If your computer has no AI engine, Wolf Code now opens a setup screen instead of leaving you with an error:
+  - **Install Ollama** downloads Ollama from its official release and installs it, with a progress bar (download size, speed, time left). It checks the download against the checksums Ollama publishes before installing; on a Mac it also checks Apple's signature. It installs for your user, so no admin rights are needed:
+    - Windows: Ollama's own installer, run silently
+    - macOS: the Ollama app goes into Applications
+    - Linux: Ollama goes into `~/.local`, plus AMD GPU support when you have an AMD GPU
+  - Then it suggests the models that fit your GPU or Mac and downloads the one you pick, with progress. That model becomes the active one.
+  - You can also choose LM Studio or a cloud API key, or skip. Reopen the setup with **Set up local AI** on the Welcome screen or from the command palette.
+- **Download models in the app.** In **Settings → Local AI & GPU**, recommended models have a **Download** button with progress and Cancel, instead of a command to copy into a terminal. A cancelled download continues where it stopped next time.
+
 ### Security
 - **Debug asks before running a project's code.** The first time you debug a folder that has tests, Wolf Code asks whether to **Run tests** or **Check without running**. With "check", no code from the project runs: fixes are checked for syntax errors and undefined names only. The answer is remembered per folder and can be changed in **Settings → Analysis**.
 - Debug never changes your real files while it tries fixes, even when a project file or folder is a symbolic link to somewhere else. Before, a candidate fix for a linked file could be written through the link before you accepted it.

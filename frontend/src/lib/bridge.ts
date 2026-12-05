@@ -2,7 +2,7 @@
 // tests/test_frontend_contract.py checks that every call('name') here exists in the bridge.
 import type {
   AnalysisResult, ChatTurn, DebugRunStatus, Entry, FileInfo, GitInfo, Hardware, HardwareLive, LocalScan, ModelProfile,
-  IdleModel, ModelLoadStatus, ProviderInfo, Settings, Status, TestChoice, TestPermission, Workspace,
+  IdleModel, ModelLoadStatus, ProviderInfo, SetupInfo, SetupJob, Settings, Status, TestChoice, TestPermission, Workspace,
 } from './types';
 
 type Api = Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -88,6 +88,13 @@ export const bridge = {
   analyze: (path: string, language = 'auto') => call<AnalysisResult>('start_analysis', path, language),
   idleModels: () => call<IdleModel[]>('idle_models'),
   modelLoadStatus: () => call<ModelLoadStatus>('model_load_status'),
+  setupInfo: () => call<SetupInfo>('setup_info'),
+  setupDownloadSize: () => call<number | null>('setup_download_size'),
+  setupInstallOllama: () => call<Ok<{ job: SetupJob }>>('setup_install_ollama'),
+  setupPullModel: (model: string, use = true) => call<Ok<{ job: SetupJob }>>('setup_pull_model', model, use),
+  setupJob: () => call<SetupJob | null>('setup_job'),
+  setupCancel: () => call<boolean>('setup_cancel'),
+  setupComplete: () => call<Settings>('setup_complete'),
   unloadModels: (ids: string[]) => call<Ok<{ unloaded: string[] }>>('unload_models', ids),
   keepModels: (ids: string[]) => call<boolean>('keep_models', ids),
   testPermission: (paths: string[], root?: string) => call<TestPermission>('test_permission', paths, root ?? null),

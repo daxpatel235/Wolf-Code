@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import {
-  Check, ChevronRight, Copy, Cpu, ExternalLink, FolderPlus, HardDrive, KeyRound, Monitor, Moon, Palette, Play, Plus,
+  Check, ChevronRight, Copy, Cpu, Download, ExternalLink, FolderPlus, HardDrive, KeyRound, Monitor, Moon, Palette, Play, Plus,
   RefreshCw, ScanSearch, SlidersHorizontal, Sun, X, Zap,
 } from 'lucide-react';
 import { bridge } from '../lib/bridge';
 import type { LocalModel, ProviderInfo, Recommendation, TestChoice, Theme } from '../lib/types';
 import { plural } from '../lib/util';
 import {
-  addModelFolder, refreshHardware, refreshLocalModels, refreshProviders, removeModelFolder, saveSettings, setTestPermission,
-  setTheme, toast, toggle, useLocalModel, useModel, useStore, type SettingsSection,
+  addModelFolder, cancelSetupJob, openSetup, pullModel, refreshHardware, refreshLocalModels, refreshProviders, removeModelFolder,
+  saveSettings, setTestPermission, setTheme, toast, toggle, useLocalModel, useModel, useStore, type SettingsSection,
 } from '../store';
 import { Badge, Button, Spinner, Toggle } from './ui';
 
@@ -220,7 +220,7 @@ function LocalSection() {
               : 'Ollama runs open models locally, using your GPU automatically.'}
           </div>
         </div>
-        {!ollama.installed && <a href="https://ollama.com/download" target="_blank" rel="noreferrer"><Button variant="primary" icon={<ExternalLink size={13} />}>Download Ollama</Button></a>}
+        {!ollama.installed && <Button variant="primary" icon={<Download size={13} />} onClick={() => void openSetup()}>Install Ollama</Button>}
         <Button onClick={() => { setLoading(true); void refreshHardware(true).finally(() => setLoading(false)); }} icon={loading ? <Spinner size={11} /> : <RefreshCw size={13} />}>Re-check</Button>
       </div>
 
@@ -384,9 +384,9 @@ function LocalModelRow({ m }: { m: LocalModel }) {
       {busy ? 'Adding…' : 'Add to Ollama & use'}
     </Button>;
   } else if (m.status === 'needs-runtime') {
-    action = <a href="https://ollama.com/download" target="_blank" rel="noreferrer" title="Ollama runs this model file. Install it, then scan again.">
-      <Button size="sm" icon={<ExternalLink size={12} />}>Install Ollama to run</Button>
-    </a>;
+    action = <Button size="sm" icon={<Download size={12} />} onClick={() => void openSetup()} title="Ollama runs this model file. Install it, then scan again.">
+      Install Ollama to run
+    </Button>;
   } else action = <span className="text-[11.5px] text-fg-3" title="This file is in OneDrive but not downloaded to this PC.">Online-only file</span>;
 
   return (
@@ -409,6 +409,23 @@ function LocalModelRow({ m }: { m: LocalModel }) {
 function RecRow({ r, installed, running }: { r: Recommendation; installed: boolean; running: boolean }) {
   const fit = <FitBadge fit={r.fit} speed={r.speed} />;
   const cmd = `ollama pull ${r.model}`;
+  const job = useStore((s) => s.setupJob);
+  const busy = !!job && !job.finished;
+  if (busy && job.kind === 'pull' && job.model === r.model) {
+    const pct = job.total ? Math.round((job.done / job.total) * 100) : 0;
+    return (
+      <div className="flex items-center gap-3 px-3 py-2">
+        <span className="font-mono text-[12.5px]">{r.model}</span>
+        <div className="h-1 flex-1 overflow-hidden rounded-full bg-bg-3">
+          {job.total ? <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} /> : <div className="progress-indeterminate h-full" />}
+        </div>
+        <span className="w-28 text-right text-[11.5px] tabular-nums text-fg-3">
+          {job.phase === 'downloading' ? `${pct}% of ${(job.total / 1e9).toFixed(1)} GB` : job.detail || 'Starting…'}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => void cancelSetupJob()}>Cancel</Button>
+      </div>
+    );
+  }
   return (
     <div className={clsx('flex items-center gap-3 px-3 py-2', r.fit === 'too-big' && 'opacity-50')}>
       <div className="min-w-0 flex-1">
@@ -425,6 +442,11 @@ function RecRow({ r, installed, running }: { r: Recommendation; installed: boole
       {fit}
       {r.fit !== 'too-big' && (installed && running ? (
         <Button size="sm" variant="primary" onClick={() => useModel('ollama', r.model)}>Use</Button>
+      ) : running ? (
+        <Button size="sm" icon={<Download size={12} />} disabled={busy} onClick={() => void pullModel(r.model)}
+          title={busy ? 'Another download is running' : `Download ${r.model} (${r.sizeGB} GB) with Ollama, then use it`}>
+          Download
+        </Button>
       ) : (
         <Button size="sm" title={`Copy: ${cmd}`} icon={<Copy size={12} />} onClick={() => { void navigator.clipboard?.writeText(cmd); toast(`Copied "${cmd}". Run it in a terminal.`, 'success'); }}>
           Pull command

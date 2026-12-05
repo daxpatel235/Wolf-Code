@@ -94,6 +94,8 @@ export interface Settings {
   unload_on_exit?: boolean;
   /** Ask about a model Wolf Code loaded once it sat unused this long; 0 = never. */
   idle_minutes?: number;
+  /** The first-launch setup was finished or skipped. */
+  setup_done?: boolean;
 }
 
 /** A local model Wolf Code loaded that is still in memory but unused. */
@@ -127,6 +129,42 @@ export interface ModelLoadDone {
   gpuPercent: number | null;
   /** Seconds since it finished. */
   ago: number;
+}
+
+/** Installing Ollama or downloading a model from the setup screen. */
+export interface SetupJob {
+  kind: 'install' | 'pull';
+  /** checking | downloading | installing | starting | preparing | finishing | done | cancelled | error */
+  phase: string;
+  detail: string;
+  done: number;
+  total: number;
+  /** Bytes per second, smoothed. */
+  speed: number;
+  finished: boolean;
+  ok: boolean;
+  cancelled: boolean;
+  error: string;
+  /** Unix time (seconds) the job started. */
+  startedAt: number;
+  model?: string;
+  version?: string;
+}
+
+/** What the first-launch setup needs to know. */
+export interface SetupInfo {
+  /** Show the setup on its own: it was never finished and no model is usable. */
+  needed: boolean;
+  platform: string;
+  /** Wolf Code can install Ollama on this system itself. */
+  canInstall: boolean;
+  installLocation: string;
+  ollama: { installed: boolean; running: boolean; models: string[] };
+  lmstudio: boolean;
+  /** e.g. "NVIDIA GeForce RTX 2050 · 4 GB". */
+  accelerator: string;
+  recommendations: Recommendation[];
+  job: SetupJob | null;
 }
 
 export interface ModelLoadStatus {

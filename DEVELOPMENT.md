@@ -23,6 +23,7 @@ main.py                    starts the window (pywebview) and loads Web/index.htm
        ├─ hardware.py      GPU / Apple silicon / CPU detection, live usage, model recommendations
        ├─ model_sessions.py local models this app loaded: unloaded on exit, offered for unloading when idle
        ├─ model_loading.py shows a model loading: progress from the runner's read bytes, then GPU/RAM split
+       ├─ ai_setup.py      first-launch setup: installs Ollama (checksum-verified), downloads models (/api/pull)
        ├─ verify.py        checks a proposed fix (syntax, tests) before the user sees it
        ├─ units.py         splits Python into functions so one function is rewritten at a time
        ├─ diffing.py       turns (original, fixed) into hunks and applies the accepted ones
@@ -49,6 +50,10 @@ API keys stay in the backend (`config.py`) and are never sent to the UI.
   keep tests out of anything that runs without the user clicking Debug.
 - **Asked per folder.** A project's tests (and its `.venv` Python) run only in folders where the user
   answered **Run tests** (`Settings.test_choice()`); otherwise `DebugAgent` stops before `find_test_runner`.
+- **Installing Ollama.** `ai_setup` pins one release (the tag `releases/latest` redirects to) and checks
+  every file against that release's `sha256sum.txt` before running or unpacking it. Linux archives are
+  unpacked with tarfile's `data` filter (nothing outside `~/.local`, no links pointing out). On macOS the
+  app must also pass `codesign --verify` and `spctl --assess`. It downloads only when the user clicks.
 - `WOLF_DEBUG_PORT` exposes the page, and with it the bridge, to local DevTools: development only.
 
 ### What differs per platform
@@ -138,6 +143,8 @@ After changing the UI, run `npm run build` again before `python main.py`: the ap
 - `test_local_models.py`, `test_model_profile.py`: model discovery, context sizing, hardware summaries, recommendations
 - `test_model_sessions.py`, `test_model_loading.py`: unloading models on exit and when idle, load progress,
   and model servers that start without console windows and stop with all their processes
+- `test_ai_setup.py`: installing Ollama from a fake GitHub release (checksums, unsafe archives, cancel,
+  offline), the silent Windows installer call, model downloads, when the setup screen opens
 - `test_frontend_contract.py`: static checks that the UI (`frontend/src`) and the Python bridge agree
 - `test_frontend_smoke.py`: renders the built UI in headless Chrome/Edge (skipped if neither is installed)
 - `test_window_chrome.py`: the Windows title bar (Windows only)

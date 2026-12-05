@@ -14,7 +14,8 @@
 - [x] Installers for Windows, macOS and Linux, checked in CI
 
 ## Later
-- [ ] Download models from inside the app (with progress), not only the `ollama pull` command
+- [x] Download models from inside the app (with progress), not only the `ollama pull` command
+- [x] First-launch setup: install Ollama for people who don't have it
 - [ ] Benchmark a model on this PC (tokens per second) from the hardware panel
 - [ ] Code signing (Windows Authenticode, macOS notarization) so no "unknown publisher" warnings
 - [ ] Results dashboard (severity totals, top files, issue-type chart)

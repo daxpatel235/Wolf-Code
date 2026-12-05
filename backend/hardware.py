@@ -471,8 +471,12 @@ def ollama_exe():
     found = shutil.which("ollama")
     if found:
         return found
+    home = os.path.expanduser("~")
     for path in (os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "Ollama", "ollama.exe"),
-                 "/Applications/Ollama.app/Contents/Resources/ollama", "/usr/local/bin/ollama"):
+                 "/Applications/Ollama.app/Contents/Resources/ollama", "/usr/local/bin/ollama",
+                 # where Wolf Code's setup installs it when the user can't write to /Applications or /usr
+                 os.path.join(home, "Applications", "Ollama.app", "Contents", "Resources", "ollama"),
+                 os.path.join(home, ".local", "bin", "ollama")):
         if os.path.isfile(path):
             return path
     return ""

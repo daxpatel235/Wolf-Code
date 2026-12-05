@@ -2,7 +2,7 @@
 // Open the built app with ?mock to force it. ?mock=demo also opens a sample project and runs a debug.
 import type {
   AnalysisResult, Entry, Gpu, Hardware, HardwareLive, LocalModel, LocalScan, ModelProfile, ProviderInfo, RunStep,
-  Settings, TestReport,
+  Settings, SetupInfo, SetupJob, TestReport,
 } from './types';
 
 const ROOT = 'C:\\Projects\\shop-api';
@@ -220,6 +220,35 @@ export function createMockApi() {
   let idle = new URLSearchParams(location.search).get('show') === 'idle'
     ? [{ id: 'ollama||qwen2.5-coder:7b', provider: 'ollama', model: 'qwen2.5-coder:7b', idleMinutes: 12 }] : [];
   let undo = 0;
+
+  // First-launch setup. ?show=setup: no Ollama yet; setup-installing: Ollama downloading (frozen at 35%);
+  // setup-model: Ollama installed but no model. Started jobs run on a timer (about 6 s).
+  const show = new URLSearchParams(location.search).get('show') ?? '';
+  let ollama = show === 'setup' || show === 'setup-installing' ? { installed: false, running: false, models: [] as string[] }
+    : show === 'setup-model' ? { installed: true, running: true, models: [] as string[] } : { ...HARDWARE.ollama };
+  const newJob = (kind: 'install' | 'pull', total: number, extra: Partial<SetupJob> = {}): SetupJob => ({
+    kind, phase: 'downloading', detail: '', done: 0, total, speed: 0, finished: false, ok: false, cancelled: false, error: '',
+    startedAt: Date.now() / 1000, ...extra,
+  });
+  let job: SetupJob | null = show === 'setup-installing'
+    ? newJob('install', 2_027_628_024, { done: 709_669_808, speed: 23_400_000, version: 'v0.40.21' }) : null;
+  let jobStarted = 0;
+  const advance = () => {
+    if (!job || job.finished || !jobStarted) return job;
+    const t = (Date.now() - jobStarted) / 1000;
+    if (t < 4) Object.assign(job, { phase: 'downloading', done: Math.round(job.total * t / 4), speed: Math.round(job.total / 4) });
+    else if (t < 5) Object.assign(job, { phase: job.kind === 'install' ? 'installing' : 'finishing', done: job.total, detail: job.kind === 'install' ? 'Installing Ollama…' : 'verifying sha256 digest' });
+    else if (t < 6 && job.kind === 'install') Object.assign(job, { phase: 'starting', detail: 'Starting Ollama…' });
+    else {
+      Object.assign(job, { phase: 'done', finished: true, ok: true });
+      if (job.kind === 'install') ollama = { installed: true, running: true, models: [] };
+      else if (job.model) {
+        ollama = { ...ollama, models: [...ollama.models, job.model] };
+        Object.assign(settings, { provider: 'ollama', provider_name: 'Ollama (local)', model: job.model, local: true });
+      }
+    }
+    return job;
+  };
   return {
     get_version: () => delay('0.1.0', 10),
     get_status: () => delay({ provider: settings.provider, providerName: settings.provider_name, model: settings.model,
@@ -250,7 +279,7 @@ export function createMockApi() {
     list_providers: () => delay(PROVIDERS.map((p) => ({ ...p })), 40),
     list_models: (id?: string) => delay({ success: true, models: PROVIDERS.find((p) => p.id === (id || settings.provider))?.suggestedModels ?? [] }, 200),
     test_provider: () => delay({ success: true, message: 'Connected · 12 models available', models: [] }, 500),
-    hardware_info: () => delay(HARDWARE, 250),
+    hardware_info: () => delay({ ...HARDWARE, ollama }, 250),
     hardware_live: () => delay(mockLive(), 30),
     model_profile: () => delay(settings.local ? { ...PROFILE, model: settings.model }
       : { ...PROFILE, provider: settings.provider, model: settings.model, local: false, tier: 'cloud', context: 128000,
@@ -292,6 +321,26 @@ export function createMockApi() {
       return delay({ success: true, unloaded }, 200);
     },
     keep_models: (ids: string[]) => { idle = idle.filter((m) => !ids.includes(m.id)); return delay(true, 10); },
+    setup_info: () => delay({
+      needed: show.startsWith('setup'), platform: 'win32', canInstall: true,
+      installLocation: 'C:\\Users\\dev\\AppData\\Local\\Programs\\Ollama', ollama, lmstudio: false,
+      accelerator: HARDWARE.accelerator?.label ?? '', recommendations: HARDWARE.recommendations, job: advance(),
+    } satisfies SetupInfo, 150),
+    setup_download_size: () => delay(2_027_628_024, 300),
+    setup_install_ollama: () => {
+      job = newJob('install', 2_027_628_024, { version: 'v0.40.21' });
+      jobStarted = Date.now();
+      return delay({ success: true, job }, 50);
+    },
+    setup_pull_model: (model: string) => {
+      const size = HARDWARE.recommendations.find((r) => r.model === model)?.sizeGB ?? 2;
+      job = newJob('pull', Math.round(size * 1e9), { model });
+      jobStarted = Date.now();
+      return delay({ success: true, job }, 50);
+    },
+    setup_job: () => delay(advance() ? { ...job! } : null, 20),
+    setup_cancel: () => { if (job && !job.finished) Object.assign(job, { finished: true, cancelled: true, phase: 'cancelled', error: 'Cancelled' }); return delay(true, 20); },
+    setup_complete: () => delay({ ...settings, setup_done: true }, 20),
     // ?mock=demo&show=loading: a model halfway through loading, as the debug run starts.
     model_load_status: () => delay(new URLSearchParams(location.search).get('show') === 'loading'
       ? { loading: [{ provider: 'ollama', model: 'qwen2.5-coder:7b', seconds: 3.4, sizeBytes: 4_683_087_332, progress: 0.42 }], last: null }

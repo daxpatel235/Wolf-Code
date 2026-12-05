@@ -3,7 +3,7 @@ import clsx from 'clsx';
 import { Search } from 'lucide-react';
 import {
   addFiles, addFolderToQueue, clearQueue, commitFixes, debugActive, debugWorkspace, exportReport, loadChangedFiles,
-  newSession, openFile, openWorkspace, refreshStatus, revertLast, setTheme, toggle, useModel, useStore,
+  newSession, openFile, openSetup, openWorkspace, refreshStatus, revertLast, setTheme, toggle, useModel, useStore,
 } from '../store';
 import { mod } from '../lib/util';
 
@@ -28,6 +28,7 @@ export function useCommands(): Cmd[] {
     { id: 'settings', group: 'Settings', label: 'Open settings', keys: `${mod} ,`, run: () => toggle.settings('models') },
     { id: 'keys', group: 'Settings', label: 'Add or change an API key', run: () => toggle.settings('models') },
     { id: 'local', group: 'Settings', label: 'Local models and GPU', run: () => toggle.settings('local') },
+    { id: 'setup', group: 'Settings', label: 'Set up local AI (install Ollama, download a model)', run: openSetup },
     { id: 'status', group: 'Settings', label: 'Check connection', run: refreshStatus },
     { id: 'dark', group: 'View', label: 'Theme: Dark', run: () => setTheme('dark') },
     { id: 'light', group: 'View', label: 'Theme: Light', run: () => setTheme('light') },

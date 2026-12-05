@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { bridge } from './lib/bridge';
 import type {
   AnalysisResult, ChatTurn, DebugRunStatus, Entry, FileInfo, GitInfo, Hardware, IdleModel, LocalModel, LocalScan,
-  ModelLoadStatus, ProviderInfo, Settings, Status, TestChoice, Theme,
+  ModelLoadStatus, ProviderInfo, Settings, SetupInfo, SetupJob, Status, TestChoice, Theme,
 } from './lib/types';
 import { basename, escapeHtml, plural } from './lib/util';
 
@@ -70,6 +70,10 @@ interface State {
   idleModels: IdleModel[];
   /** Local models loading into memory now, and the load that just finished. */
   modelLoad: ModelLoadStatus;
+  /** First-launch setup: install Ollama, download a model that fits. */
+  setupOpen: boolean;
+  setup: SetupInfo | null;
+  setupJob: SetupJob | null;
 
   sidebar: boolean;
   panel: boolean;
@@ -117,6 +121,9 @@ export const useStore = create<State>(() => ({
   toasts: [],
   idleModels: [],
   modelLoad: { loading: [], last: null },
+  setupOpen: false,
+  setup: null,
+  setupJob: null,
 
   sidebar: true,
   panel: true,
@@ -192,6 +199,7 @@ export async function boot() {
   void refreshProviders();
   void refreshUndo();
   void refreshLocalModels(); // quick scan for local models already on this PC (picker + settings)
+  void checkSetup();         // no AI engine or model yet: open the setup screen
   // Reopen the last workspace.
   try {
     const last = localStorage.getItem('wolf-workspace');
@@ -202,6 +210,97 @@ export async function boot() {
   setInterval(() => void checkIdleModels(), 60_000);
   void watchModelLoads();
   document.body.dataset.booted = '1'; // read by the UI smoke test
+}
+
+// ---------------- first-launch setup ----------------
+
+/** On start: opens the setup screen if it was never finished and no model can be used yet. */
+async function checkSetup() {
+  const info = await bridge.setupInfo().catch(() => null);
+  if (!info) return;
+  set({ setup: info, setupJob: info.job });
+  if (info.needed) set({ setupOpen: true });
+  if (info.job && !info.job.finished) void watchSetupJob();
+}
+
+export async function openSetup() {
+  set({ setupOpen: true, settingsOpen: null });
+  await refreshSetup();
+}
+
+export async function refreshSetup() {
+  const info = await bridge.setupInfo().catch(() => null);
+  if (info) set({ setup: info, setupJob: info.job ?? get().setupJob });
+  return info;
+}
+
+/** Closes the setup screen; it won't open on its own again (it stays in the Welcome screen and commands). */
+export async function closeSetup() {
+  set({ setupOpen: false });
+  const settings = await bridge.setupComplete().catch(() => null);
+  if (settings) set({ settings });
+  void refreshStatus();
+  void refreshProviders();
+}
+
+export async function installOllama() {
+  const res = await bridge.setupInstallOllama().catch((e: unknown) => ({ success: false, error: String(e), job: undefined }));
+  if (!res.success || !res.job) { toast(res.error || 'Could not start the installation', 'error'); return; }
+  log('Installing Ollama…');
+  set({ setupJob: res.job });
+  void watchSetupJob();
+}
+
+/** Downloads a model with Ollama; when done it becomes the active model. */
+export async function pullModel(model: string) {
+  const res = await bridge.setupPullModel(model).catch((e: unknown) => ({ success: false, error: String(e), job: undefined }));
+  if (!res.success || !res.job) { toast(res.error || 'Could not start the download', 'error'); return; }
+  log(`Downloading ${model}…`);
+  set({ setupJob: res.job });
+  void watchSetupJob();
+}
+
+export async function cancelSetupJob() {
+  await bridge.setupCancel().catch(() => false);
+}
+
+let watchingSetup = false;
+
+async function watchSetupJob() {
+  if (watchingSetup) return;
+  watchingSetup = true;
+  try {
+    for (;;) {
+      const job = await bridge.setupJob().catch(() => null);
+      set({ setupJob: job });
+      if (!job || job.finished) {
+        if (job) await setupJobFinished(job);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  } finally {
+    watchingSetup = false;
+  }
+}
+
+async function setupJobFinished(job: SetupJob) {
+  const what = job.kind === 'install' ? `Ollama ${job.version ?? ''}`.trim() : job.model ?? 'the model';
+  if (job.ok) {
+    log(job.kind === 'install' ? `Installed ${what}` : `Downloaded ${what}: it is now the active model`, 'success');
+    toast(job.kind === 'install' ? `${what} is installed and running` : `${what} is downloaded and ready to use`, 'success');
+  } else if (job.cancelled) {
+    log(job.kind === 'install' ? 'Ollama installation cancelled' : `Download of ${what} cancelled`, 'warning');
+  } else {
+    log(job.error, 'error');
+  }
+  await refreshSetup();
+  void refreshHardware();
+  void refreshLocalModels();
+  const settings = await bridge.settings().catch(() => null);
+  if (settings) set({ settings });
+  void refreshStatus();
+  void refreshProviders();
 }
 
 // ---------------- local models loading ----------------
@@ -488,6 +587,7 @@ export async function debugFiles(paths: string[], prompt?: string) {
   if (s.status && !s.status.ready) {
     toast(s.status.message, 'warning');
     if (!s.status.configured) set({ settingsOpen: 'models' });
+    else if (s.status.local && s.status.provider === 'ollama') void openSetup(); // no Ollama (running) yet
     return;
   }
   if (pendingPermission) {

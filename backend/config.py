@@ -37,6 +37,7 @@ DEFAULTS = {
     "test_folders": {},
     "unload_on_exit": True,  # closing Wolf Code unloads the local models it loaded
     "idle_minutes": 10,      # ask about a model Wolf Code loaded that sat unused this long (0 = never)
+    "setup_done": False,     # the first-launch setup (install Ollama, download a model) was finished or skipped
 }
 TEST_CHOICES = ("run", "check")
 IDLE_CHOICES = (0, 5, 10, 30, 60)
@@ -226,7 +227,7 @@ class Settings:
             if "context_tokens" in changes:
                 tokens = int(changes["context_tokens"] or 0)
                 data["context_tokens"] = 0 if tokens <= 0 else min(2_097_152, max(2048, tokens))
-            for flag in ("analyze_only", "skip_unchanged", "unload_on_exit"):
+            for flag in ("analyze_only", "skip_unchanged", "unload_on_exit", "setup_done"):
                 if flag in changes:
                     data[flag] = bool(changes[flag])
             if "idle_minutes" in changes:

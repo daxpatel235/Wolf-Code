@@ -11,6 +11,7 @@ Wolf Code is a desktop code editor with a debugging agent, built for **local LLM
 ## Features
 
 - **Local LLMs first.** Ollama (the default), LM Studio, llama.cpp and other local servers. No key, no internet. Finds models you already have from other apps.
+- **Sets itself up.** No AI engine on your computer? On first launch Wolf Code installs Ollama and downloads a model that fits your hardware, with progress. No terminal needed.
 - **Fits your machine.** Wolf Code reads each model's size and context window and your free GPU memory, then sets the context, how much code goes into each request and how many requests run at once. This works the same for a 4 GB laptop GPU, an RTX 4090, several GPUs, a Mac with 512 GB of unified memory, or a CPU-only PC.
 - **Hardware panel.** Click the GPU (or the Apple chip) in the status bar to see live load, VRAM, memory bandwidth, clocks, cores, power and temperature, and which models are loaded.
 - **Model recommendations.** Shows which models fit on your GPU, which split across GPU and RAM, and roughly how fast each will run.
@@ -89,12 +90,15 @@ Each release has `SHA256SUMS.txt`. Put it next to the file you downloaded and ru
 
 ## Getting started
 
-1. Install [Ollama](https://ollama.com/download). Wolf Code uses it by default.
-2. Open **Settings → Local AI & GPU**. Wolf Code shows the models that fit your hardware and the command to download each one, and lists models you already have.
-3. Open a project folder and click **Debug**.
-4. Review the proposed fixes in the side-by-side diff and accept the ones you want. **Revert last fix** undoes them.
+1. Start Wolf Code. If your computer has no AI engine yet, the **Set up Wolf Code** screen opens:
+   - **Install Ollama** (recommended): Wolf Code downloads [Ollama](https://ollama.com), the free engine that runs AI models on your own computer, and installs it for you. You'll see the download progress. No admin rights are needed.
+   - Then pick a **model**. Wolf Code suggests the ones that fit your GPU or Mac and downloads the one you choose, with progress.
 
-**Optional, cloud models:** open **Settings → Models**, pick a provider and paste your API key.
+   Already use LM Studio, or prefer a cloud model with your own API key? Pick that option instead, or click **Skip for now**. To open the setup again later, click **Set up local AI** on the Welcome screen.
+2. Open a project folder and click **Debug**.
+3. Review the proposed fixes in the side-by-side diff and accept the ones you want. **Revert last fix** undoes them.
+
+More models, and what fits your hardware, are in **Settings → Local AI & GPU**. To use a cloud model, open **Settings → Models**, pick a provider and paste your API key.
 
 ## Privacy and safety
 
@@ -102,6 +106,7 @@ Each release has `SHA256SUMS.txt`. Put it next to the file you downloaded and ru
 - With a cloud model, the code being analyzed is sent to the provider you chose, with your key.
 - API keys are saved in your user profile, readable only by your user account, never in the project folder, and are never sent to the UI.
 - Your files are only changed when you accept a fix, and each one is backed up first.
+- Setup downloads only when you click: Ollama from its official GitHub release, and models from Ollama's library. Wolf Code checks Ollama's download against the checksums Ollama publishes before installing it, and on a Mac it also checks Apple's signature.
 - **Debug asks before running code.** To check fixes, Debug runs the project's tests (pytest) and the fixes the model proposes, on your computer, with your user account's permissions. This happens in a temporary copy of the project, so your files stay untouched, but the code itself is not isolated from the rest of your computer. So the first time you debug a folder with tests, Wolf Code asks: **Run tests** or **Check without running**. Choose to run only for code you trust. Your answer is remembered per folder and can be changed in **Settings → Analysis**. Projects without tests are only checked, never run.
 
 ## Local models and memory
@@ -130,6 +135,14 @@ To uninstall:
 
 Uninstalling keeps your settings. Delete the folder above to remove them too.
 
+If Wolf Code installed Ollama for you, Ollama is a separate program and stays installed. To remove it as well:
+
+- **Windows:** Settings → Apps → Installed apps → Ollama → Uninstall.
+- **macOS:** drag Ollama from Applications (or `~/Applications`) to the Trash.
+- **Linux:** `rm -rf ~/.local/bin/ollama ~/.local/lib/ollama`.
+
+Downloaded models are in `~/.ollama` (Windows: `%USERPROFILE%\.ollama`). Delete that folder to free the space.
+
 ## Troubleshooting
 
 | Problem | What to do |
@@ -137,7 +150,8 @@ Uninstalling keeps your settings. Delete the folder above to remove them too.
 | "Windows protected your PC" | Click **More info → Run anyway**. The app isn't code-signed yet. |
 | "Wolf Code can't be opened" on a Mac | Right-click the app → **Open**, or allow it in **System Settings → Privacy & Security**. |
 | Windows: error about WebView2 | Install the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), then start Wolf Code again. |
-| No local models listed | Install [Ollama](https://ollama.com/download) and download a model with the command shown in **Settings → Local AI & GPU**. |
+| No local models listed | Click **Set up local AI** on the Welcome screen: it installs Ollama and downloads a model that fits your computer. |
+| Installing Ollama fails | Check your internet connection and free disk space (Ollama needs about 2 GB to download, and on Linux about 5 GB once unpacked), then try again. Or install it yourself from [ollama.com](https://ollama.com/download) and choose **Re-check** in **Settings → Local AI & GPU**. |
 | A model is very slow | Pick a smaller model from the recommendations: models marked **Fits on GPU** are the fastest. |
 | Linux AppImage doesn't start | Install the `.deb` or `.rpm` instead, or run the AppImage from a terminal to see the error. |
 | Anything else | Check `wolfcode.log` in the folder above and [open an issue](https://github.com/daxpatel235/Wolf-Code/issues) with it. |

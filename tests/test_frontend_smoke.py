@@ -108,6 +108,29 @@ def test_model_loading_progress_is_shown(server, browser):
     assert "42%" in dom and "Reading the model into memory: 2.0 GB of 4.7 GB" in dom
 
 
+def test_first_launch_without_ollama_offers_to_install_it(server, browser):
+    dom = render(browser, f"{server}/index.html?mock&show=setup")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert "data-setup" in dom and "Set up Wolf Code" in dom
+    assert "Run AI on this computer" in dom and "Install Ollama" in dom and "2.0 GB download" in dom
+    assert "no admin needed" in dom and "Use a cloud model with my API key" in dom and "Skip for now" in dom
+
+
+def test_setup_shows_the_ollama_download_progress(server, browser):
+    dom = render(browser, f"{server}/index.html?mock&show=setup-installing")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert 'data-setup-job="install"' in dom and "Installing Ollama v0.40.21" in dom
+    assert "710 MB of 2.0 GB" in dom and "35%" in dom and "Cancel" in dom
+
+
+def test_setup_suggests_models_that_fit_this_pc(server, browser):
+    dom = render(browser, f"{server}/index.html?mock&show=setup-model")
+    assert body_attr(dom, "ui-errors") is None, f"UI errors: {body_attr(dom, 'ui-error-text')}"
+    assert "Recommended for this computer" in dom and "Best fast pick" in dom
+    assert "qwen3:4b" in dom and "Download" in dom
+    assert "devstral:24b" not in dom  # too big for this PC: not offered
+
+
 def test_settings_show_providers_and_hardware(server, browser):
     dom = render(browser, f"{server}/index.html?mock=demo&show=settings-models")
     assert body_attr(dom, "ui-errors") is None, body_attr(dom, "ui-error-text")

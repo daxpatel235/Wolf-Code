@@ -186,8 +186,9 @@ def self_test(report_path=None, check_gui=True):
         bridge = ApiBridge()
         if bridge.get_version() != __version__:
             problems.append("bridge reports the wrong version")
-        for sdk in ("anthropic", "openai"):  # imported lazily by the app, so check they were bundled
-            importlib.import_module(sdk)
+        # Imported lazily by the app, so check they were bundled (zstandard: unpacking Ollama on Linux).
+        for module in ("anthropic", "openai", "zstandard"):
+            importlib.import_module(module)
     except Exception as e:
         problems.append(f"backend: {e!r}")
 

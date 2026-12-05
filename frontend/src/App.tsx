@@ -8,6 +8,7 @@ import { BottomPanel } from './components/BottomPanel';
 import { StatusBar } from './components/StatusBar';
 import { CommandPalette } from './components/CommandPalette';
 import { SettingsModal } from './components/Settings';
+import { SetupModal } from './components/Setup';
 import { Toasts } from './components/Toasts';
 import { closeTab, debugActive, openWorkspace, refreshHardware, toggle, useStore } from './store';
 
@@ -90,6 +91,7 @@ export function App() {
       <StatusBar />
       <CommandPalette />
       <SettingsModal />
+      <SetupModal />
       <Toasts />
     </div>
   );

@@ -10,7 +10,7 @@ import urllib.request
 
 import webview
 
-from . import git_tools, hardware, local_models, model_profile, providers, verify
+from . import ai_setup, git_tools, hardware, local_models, model_profile, providers, verify
 from .model_sessions import ModelSessions
 from .agent import Cancelled, DebugAgent
 from .ai_service import AIService, _error_text
@@ -58,6 +58,7 @@ class ApiBridge:
         self._runs = {}       # debug agent runs: id -> {"agent", "done", "result", "error", "cancel"}
         self._profiles = {}   # (provider, model, context override, concurrency) -> (time, model profile)
         self._sessions = ModelSessions()  # local models this app loaded: unloaded on exit / when idle
+        self._setup = ai_setup.Job()      # installing Ollama / downloading a model, from the setup screen
 
     def get_version(self):
         return __version__
@@ -307,6 +308,84 @@ class ApiBridge:
         except Exception as e:
             log.exception("hardware live")
             return {"error": _error_text(e), "gpus": [], "ollama": []}
+
+    # ---- first-launch setup: install Ollama, download a model ----
+
+    def _ai_ready(self, ollama):
+        """Whether the active provider can be used now, without any setup."""
+        pid = self._settings.provider()
+        if not providers.is_local(pid):
+            return self._settings.is_configured(pid)
+        if pid == "ollama":
+            return ollama["running"] and bool(ollama["models"])
+        return self._local_server_up(pid)
+
+    def _amd_gpu(self, hw):
+        return any(g.get("vendor") == "AMD" and not g.get("integrated") for g in (hw or {}).get("gpus", []))
+
+    def setup_info(self):
+        """What the setup screen needs: is setup needed, what's installed, what fits this PC."""
+        try:
+            hw = self.hardware_info()
+        except Exception:
+            log.exception("setup: hardware")
+            hw = {"ollama": hardware.ollama_status(), "recommendations": []}
+        ollama = hw["ollama"]
+        return {
+            "needed": not self._settings.get("setup_done") and not self._ai_ready(ollama),
+            "platform": sys.platform,
+            "canInstall": bool(ai_setup.ollama_files(self._amd_gpu(hw))),
+            "installLocation": ai_setup.install_location(),
+            "ollama": ollama,
+            "lmstudio": bool(local_models.lms_cli()) or local_models._port_open(1234),
+            "accelerator": (hw.get("accelerator") or {}).get("label", ""),
+            "recommendations": hw.get("recommendations", []),
+            "job": self._setup.state(),
+        }
+
+    def setup_download_size(self):
+        """Bytes Ollama's download takes here (asks GitHub; None when offline)."""
+        return ai_setup.download_size(self._amd_gpu(self._hardware))
+
+    def setup_install_ollama(self):
+        if hardware.ollama_exe():
+            return {"success": False, "error": "Ollama is already installed."}
+        amd = self._amd_gpu(self._hardware)
+        if not self._setup.start("install", lambda job: ai_setup.install_ollama(job, amd)):
+            return {"success": False, "error": "Wait for the current download to finish."}
+        return {"success": True, "job": self._setup.state()}
+
+    def setup_pull_model(self, model, use=True):
+        """Downloads a model with Ollama; with use=True it becomes the active model when done."""
+        model = str(model or "").strip()
+        if not re.fullmatch(r"[\w.\-/:]+", model):
+            return {"success": False, "error": "Not a model name"}
+
+        def work(job):
+            ai_setup.pull_model(job, model, self._ollama_root())
+            if use:
+                self._settings.update({"provider": "ollama", "model": model})
+
+        if not self._setup.start("pull", work, model=model):
+            return {"success": False, "error": "Wait for the current download to finish."}
+        return {"success": True, "job": self._setup.state()}
+
+    def _ollama_root(self):
+        url = self._settings.base_url_for("ollama") or hardware.OLLAMA
+        return re.sub(r"/v1/?$", "", url.rstrip("/")).replace("//localhost", "//127.0.0.1")
+
+    def setup_job(self):
+        """The install or download in progress (or the last one), polled by the UI."""
+        return self._setup.state()
+
+    def setup_cancel(self):
+        self._setup.cancel()
+        return True
+
+    def setup_complete(self):
+        """The user finished or skipped the setup screen: don't show it on its own again."""
+        self._settings.update({"setup_done": True})
+        return self._settings.public()
 
     # ---- local models already on this PC ----
 
