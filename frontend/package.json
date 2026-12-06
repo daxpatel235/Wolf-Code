@@ -1,6 +1,6 @@
 {
   "name": "wolf-code-frontend",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Wolf Code desktop UI (React + TypeScript + Monaco). Builds into ../Web, which the Python app loads.",
   "type": "module",

@@ -1,6 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [0.2.0] - 2026-12-06
+
+Wolf Code now sets itself up: on a computer without an AI engine it installs Ollama and downloads a model that fits, with progress for each. Local models also behave better on Windows: no more flashing console windows, a progress card while a model loads, and models are unloaded when you close the app.
+
+### Download
+
+| Your computer | File |
+|---|---|
+| Windows 10/11 (64-bit) | `WolfCode-0.2.0-x64-setup.exe`: installs for your user, no admin needed |
+| Windows, managed by IT | `WolfCode-0.2.0-x64.msi`: Intune, Group Policy, `msiexec /qn` |
+| Mac with Apple silicon (M1 and later) | `WolfCode-0.2.0-aarch64.dmg` |
+| Mac with an Intel processor | `WolfCode-0.2.0-x64.dmg` |
+| Ubuntu, Debian, Linux Mint, Pop!_OS | `WolfCode-0.2.0-amd64.deb`: `sudo apt install ./WolfCode-0.2.0-amd64.deb` |
+| Fedora, RHEL, openSUSE | `WolfCode-0.2.0-x86_64.rpm`: `sudo dnf install ./WolfCode-0.2.0-x86_64.rpm` |
+| Any other Linux (64-bit) | `WolfCode-0.2.0-amd64.AppImage`: `chmod +x`, then run it |
+
+`SHA256SUMS.txt` lists a checksum for every file. Installing over 0.1.0 keeps your settings. Installation steps for each system are in the [README](https://github.com/daxpatel235/Wolf-Code#install).
 
 ### Setup
 - **First-launch setup.** If your computer has no AI engine, Wolf Code now opens a setup screen instead of leaving you with an error:
