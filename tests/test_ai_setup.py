@@ -95,6 +95,8 @@ def linux(monkeypatch):
     dest = tempfile.mkdtemp()
     started = []
     monkeypatch.setattr(ai_setup, "_system", lambda: "linux")
+    # The archive the tests serve is the x86 one; CI's Macs (and some PCs) are ARM.
+    monkeypatch.setattr(ai_setup.platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(ai_setup, "install_location", lambda system=None: dest)
     monkeypatch.setattr(ai_setup, "_start", lambda job: started.append(True))
     yield dest, started
