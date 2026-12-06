@@ -110,7 +110,9 @@ def serve(monkeypatch, assets, **kw):
 def run(job, work, kind="install"):
     seen = []
     assert job.start(kind, work)
+    end = time.monotonic() + 120
     while job.busy():
+        assert time.monotonic() < end, f"the job didn't finish: {job.state()}"
         seen.append(job.state())
         time.sleep(0.01)
     return job.state(), seen
@@ -200,10 +202,15 @@ def test_cancelling_stops_the_download(monkeypatch, linux):
     try:
         job = ai_setup.Job()
         assert job.start("install", ai_setup.install_ollama)
-        while (job.state() or {}).get("done", 0) == 0:
+        end = time.monotonic() + 60
+        while job.state()["done"] == 0:  # wait until the download has begun
+            state = job.state()
+            assert not state["finished"], f"the job ended before downloading: {state['error']}"
+            assert time.monotonic() < end, f"the download didn't start: {state}"
             time.sleep(0.01)
         job.cancel()
         while job.busy():
+            assert time.monotonic() < end, f"cancelling didn't stop the job: {job.state()}"
             time.sleep(0.01)
     finally:
         fake.close()
